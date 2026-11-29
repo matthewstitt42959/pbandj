@@ -19,6 +19,14 @@ import { PLANE_ART, rankLabel, buildDeck, shuffle } from '../data/planeDeck';
 // the target isn't fixed at 21 (it can roll up to 25), so a rigid Ace would
 // overshoot a high target far more often than it would in real blackjack.
 //
+// A "blackjack" here means the opening 2 cards exactly match TODAY's target
+// altitude, whatever it rolled — not fixed at 21. Since the best possible
+// 2-card hand is 21 (Ace + 10-value) or, with two Aces left soft, 22, this
+// is only reachable when the target rolls 21 or 22. The separate Side Bet
+// on 21 lets you also wager on a classic natural (Ace + 10-value exactly)
+// regardless of today's target — a soft 22 from two Aces does NOT count
+// for the side bet, same as real blackjack never calling A+A a "21".
+//
 // MIN_TARGET stays at 21 and up (never lower): the best possible 2-card
 // hand is 21 (Ace + a 10-value card), so a target of 21+ guarantees the
 // opening deal can never bust before the player gets a single Hit/Stand
@@ -32,6 +40,8 @@ const STARTING_CHIPS = 100;
 const BET_OPTIONS = [5, 10, 25, 50];
 const AUTO_BET_AMOUNT = 10; // flat bet auto-play places each round
 const BLACKJACK_PAYOUT = 1.5; // 3:2, same as a real table
+const SIDE_BET_COST = 5;
+const SIDE_BET_PAYOUT = 10; // 10:1 on hitting a classic natural 21
 
 function rollTarget() {
   return MIN_TARGET + Math.floor(Math.random() * (MAX_TARGET - MIN_TARGET + 1));
@@ -68,11 +78,18 @@ function sumOf(hand, target) {
   return total;
 }
 
-// A "natural" only exists on the original 2-card deal, and only when the
-// target happens to be exactly 21 — the one case our variable target lines
-// up with real blackjack's unbeatable number.
+// A blackjack is an opening 2-card hand that lands exactly on today's
+// target, whatever it rolled — the main-bet version of a natural.
 function isNatural(hand, target) {
-  return target === 21 && hand.length === 2 && sumOf(hand, target) === 21;
+  return hand.length === 2 && sumOf(hand, target) === target;
+}
+
+// The side bet asks a narrower, target-independent question: would this
+// opening hand count as a classic natural 21? Anchored at 21 specifically
+// (not today's target), so e.g. two Aces are a soft 12 here, never a "21" —
+// same as real blackjack never calling A+A a natural.
+function isClassicTwentyOne(hand) {
+  return hand.length === 2 && sumOf(hand, 21) === 21;
 }
 
 // Draws one card, reshuffling a fresh shoe onto the deck first if it's
@@ -121,10 +138,13 @@ function revealOwnHand(state) {
 }
 
 // Betting happens before the cards are dealt, same as a real table — you
-// can't see your hand and then decide what to risk on it.
-function placeBet(state, amount) {
-  if (state.phase !== 'betting' || amount <= 0 || amount > state.chips) return state;
-  return startRound({ ...state, bet: amount });
+// can't see your hand and then decide what to risk on it. The side bet is
+// optional and separate from the main bet's chip pool.
+function placeBet(state, amount, wantsSideBet = false) {
+  if (state.phase !== 'betting' || amount <= 0) return state;
+  const sideBet = wantsSideBet ? SIDE_BET_COST : 0;
+  if (amount + sideBet > state.chips) return state;
+  return startRound({ ...state, bet: amount, sideBet });
 }
 
 // Ending the session on your own terms (rather than running out of chips)
@@ -138,6 +158,7 @@ function initGame() {
   return {
     chips: STARTING_CHIPS,
     bet: 0,
+    sideBet: 0,
     deck: shuffle(buildDeck()),
     target: 0,
     playerHand: [],
@@ -156,14 +177,14 @@ function initGame() {
 function nextRound(state) {
   if (state.phase !== 'round-over') return state;
   if (state.chips <= 0) return { ...state, phase: 'game-over', outcome: 'busted' };
-  return { ...state, phase: 'betting', bet: 0 };
+  return { ...state, phase: 'betting', bet: 0, sideBet: 0 };
 }
 
 // Bust status is always derived from the hand/target, never passed in as a
 // flag — that way a hand that was already over target when dealt resolves
 // the same way as one that busted from a Hit.
 function resolveRound(state) {
-  const { target, playerHand, bet } = state;
+  const { target, playerHand, bet, sideBet = 0 } = state;
   const playerSum = sumOf(playerHand, target);
   const playerBusted = playerSum > target;
   const playerNatural = isNatural(playerHand, target);
@@ -194,15 +215,15 @@ function resolveRound(state) {
     chipDelta = -bet;
   } else if (playerNatural && dealerNatural) {
     winner = 'push';
-    msg = `Both deal a natural 21 — push`;
+    msg = `Both deal a natural ${target} — push`;
     chipDelta = 0;
   } else if (playerNatural) {
     winner = 'player';
-    msg = `Blackjack! Natural 21 pays 3:2 — you win`;
+    msg = `Blackjack! Natural ${target} pays 3:2 — you win`;
     chipDelta = Math.floor(bet * BLACKJACK_PAYOUT);
   } else if (dealerNatural) {
     winner = 'dealer';
-    msg = `Dealer deals a natural 21 — dealer wins`;
+    msg = `Dealer deals a natural ${target} — dealer wins`;
     chipDelta = -bet;
   } else if (dealerSum > target) {
     winner = 'player';
@@ -222,9 +243,21 @@ function resolveRound(state) {
     chipDelta = 0;
   }
 
+  // The side bet is judged independently of the main hand's win/loss — it's
+  // only asking whether the opening deal was a classic natural 21.
+  let sideBetHit = false;
+  if (sideBet > 0) {
+    sideBetHit = isClassicTwentyOne(playerHand);
+    const sideBetDelta = sideBetHit ? sideBet * SIDE_BET_PAYOUT : -sideBet;
+    chipDelta += sideBetDelta;
+    msg += sideBetHit
+      ? ` · Side bet on 21 hits! +${sideBetDelta}`
+      : ` · Side bet on 21 misses (-${sideBet})`;
+  }
+
   const round = state.round + 1;
   const chips = state.chips + chipDelta;
-  const entry = { id: round, round, target, playerSum, dealerSum, winner, msg, bet, chipDelta };
+  const entry = { id: round, round, target, playerSum, dealerSum, playerBusted, winner, msg, bet, sideBet, sideBetHit, chipDelta };
 
   return {
     ...state,
@@ -259,6 +292,7 @@ export default function Dogfight21Page() {
   const [game, setGame] = useState(initGame);
   const [autoPlay, setAutoPlay] = useState(false);
   const [speed, setSpeed] = useState(900);
+  const [sideBetSelected, setSideBetSelected] = useState(false);
   const logRef = useRef(null);
 
   const revealHand = () => {
@@ -268,7 +302,8 @@ export default function Dogfight21Page() {
 
   const placeBetClick = (amount) => {
     if (autoPlay) return;
-    setGame((prev) => placeBet(prev, amount));
+    setGame((prev) => placeBet(prev, amount, sideBetSelected));
+    setSideBetSelected(false);
   };
 
   const cashOutClick = () => {
@@ -326,7 +361,7 @@ export default function Dogfight21Page() {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [game.log.length]);
 
-  const { target, playerHand, dealerHand, phase, log, playerWins, dealerWins, pushes, ownRevealed, chips, bet, outcome } = game;
+  const { target, playerHand, dealerHand, phase, log, playerWins, dealerWins, pushes, ownRevealed, chips, bet, sideBet, outcome } = game;
   const playerSum = sumOf(playerHand, target);
   const revealed = phase === 'round-over';
   const dealerSum = sumOf(dealerHand, target);
@@ -356,7 +391,10 @@ export default function Dogfight21Page() {
           <span className="text-[10px] uppercase tracking-widest text-white/60">Chips</span>
           <span className="text-3xl font-bold text-amber-400">{chips}</span>
           {bet > 0 && phase !== 'betting' && (
-            <span className="text-xs text-white/60 ml-auto">Bet {bet}</span>
+            <span className="text-xs text-white/60 ml-auto">
+              Bet {bet}
+              {sideBet > 0 && ` + Side ${sideBet}`}
+            </span>
           )}
         </div>
 
@@ -383,7 +421,7 @@ export default function Dogfight21Page() {
             <div className="w-full">
               <div className="text-[10px] uppercase tracking-widest text-white/60 mb-2">Place Your Bet</div>
               <div className="flex flex-wrap gap-2">
-                {BET_OPTIONS.filter((amount) => amount <= chips).map((amount) => (
+                {BET_OPTIONS.filter((amount) => amount + (sideBetSelected ? SIDE_BET_COST : 0) <= chips).map((amount) => (
                   <button
                     key={amount}
                     onClick={() => placeBetClick(amount)}
@@ -394,13 +432,29 @@ export default function Dogfight21Page() {
                   </button>
                 ))}
                 <button
-                  onClick={() => placeBetClick(chips)}
+                  onClick={() => placeBetClick(chips - (sideBetSelected ? SIDE_BET_COST : 0))}
                   disabled={autoPlay}
                   className="py-2 px-4 border border-[var(--color-border)] bg-[var(--color-surface2)] hover:border-emerald-500 disabled:opacity-50 text-white text-[11px] uppercase tracking-widest rounded transition-colors"
                 >
                   All In
                 </button>
               </div>
+
+              {chips >= SIDE_BET_COST && (
+                <button
+                  onClick={() => setSideBetSelected((v) => !v)}
+                  disabled={autoPlay}
+                  className={`mt-3 w-full py-2 px-4 border disabled:opacity-50 text-[11px] uppercase tracking-widest rounded transition-colors ${
+                    sideBetSelected
+                      ? 'border-amber-500 bg-amber-950/40 text-amber-400'
+                      : 'border-[var(--color-border)] bg-[var(--color-surface2)] text-white/70 hover:border-amber-600'
+                  }`}
+                >
+                  {sideBetSelected ? '✓ ' : ''}
+                  Side Bet: Classic 21 ({SIDE_BET_COST} chips, pays {SIDE_BET_PAYOUT}:1)
+                </button>
+              )}
+
               <button
                 onClick={cashOutClick}
                 disabled={autoPlay}
@@ -435,8 +489,37 @@ export default function Dogfight21Page() {
           <span className="text-3xl font-bold text-emerald-400">{target}</span>
         </div>
 
-        {/* Hands */}
-        <div className="space-y-4">
+        {/* Hands — dealer on top, you underneath, so the dealer's standing
+            (or hole card) is the first thing you check before deciding */}
+        <div className="relative space-y-4">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-white mb-2">
+              Dealer's Hand — {revealed ? `Total ${dealerSum}` : `Showing ${blackjackValue(dealerHand[0])}`}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {dealerHand.map((card, i) => {
+                const hidden = !revealed && i === 1;
+                return (
+                  <div key={i} className="dogfight21-card-wrap">
+                    {hidden ? (
+                      <div className="dogfight21-card-back">?</div>
+                    ) : (
+                      PLANE_ART[card.name] && (
+                        <div className="dogfight21-card-art-wrap">
+                          <img src={PLANE_ART[card.name]} alt="" className="dogfight21-card-art" />
+                          <span className="dogfight21-card-rank">{rankLabel(card.value)}</span>
+                        </div>
+                      )
+                    )}
+                    <div className="text-[9px] uppercase tracking-widest text-white/70 truncate">
+                      {hidden ? 'Hidden' : card.name}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <div>
             <div className="text-[10px] uppercase tracking-widest text-white mb-2">
               Your Hand —{' '}
@@ -478,33 +561,30 @@ export default function Dogfight21Page() {
             </div>
           </div>
 
-          <div>
-            <div className="text-[10px] uppercase tracking-widest text-white mb-2">
-              Dealer's Hand — {revealed ? `Total ${dealerSum}` : `Showing ${blackjackValue(dealerHand[0])}`}
+          {/* Win/Bust/Lose/Push stamp over the cards — the "Round result"
+              box below still has the full message; this is the at-a-glance
+              version you see without reading it. */}
+          {phase === 'round-over' && lastEntry && (
+            <div
+              className={`dogfight21-stamp ${
+                lastEntry.playerBusted
+                  ? 'dogfight21-stamp--bust'
+                  : lastEntry.winner === 'player'
+                  ? 'dogfight21-stamp--win'
+                  : lastEntry.winner === 'dealer'
+                  ? 'dogfight21-stamp--lose'
+                  : 'dogfight21-stamp--push'
+              }`}
+            >
+              {lastEntry.playerBusted
+                ? 'Bust'
+                : lastEntry.winner === 'player'
+                ? 'Win'
+                : lastEntry.winner === 'dealer'
+                ? 'Lose'
+                : 'Push'}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {dealerHand.map((card, i) => {
-                const hidden = !revealed && i === 1;
-                return (
-                  <div key={i} className="dogfight21-card-wrap">
-                    {hidden ? (
-                      <div className="dogfight21-card-back">?</div>
-                    ) : (
-                      PLANE_ART[card.name] && (
-                        <div className="dogfight21-card-art-wrap">
-                          <img src={PLANE_ART[card.name]} alt="" className="dogfight21-card-art" />
-                          <span className="dogfight21-card-rank">{rankLabel(card.value)}</span>
-                        </div>
-                      )
-                    )}
-                    <div className="text-[9px] uppercase tracking-widest text-white/70 truncate">
-                      {hidden ? 'Hidden' : card.name}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Reveal, then Hit / Stand */}
