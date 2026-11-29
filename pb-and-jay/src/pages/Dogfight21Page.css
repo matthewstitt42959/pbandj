@@ -17,6 +17,16 @@
   border-radius: 0.5rem;
 }
 
+.dogfight21-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #5c4a1a;
+  background: rgba(212, 175, 55, 0.08);
+  border-radius: 0.5rem;
+}
+
 .dogfight21-card-wrap {
   width: 6rem;
 }
@@ -94,6 +104,51 @@
   animation: dogfight21-result-in 0.28s ease-out;
 }
 
+.dogfight21-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-size: clamp(2.5rem, 12vw, 4rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: rotate(-8deg);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+  animation: dogfight21-stamp-in 0.25s ease-out;
+}
+
+.dogfight21-stamp--win {
+  color: #34d399;
+}
+
+.dogfight21-stamp--bust,
+.dogfight21-stamp--lose {
+  color: #f87171;
+}
+
+.dogfight21-stamp--push {
+  color: #d4af37;
+}
+
+.dogfight21-stamp--blackjack {
+  color: #ffd700;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7), 0 0 24px rgba(255, 215, 0, 0.55);
+}
+
+@keyframes dogfight21-stamp-in {
+  from {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.4);
+  }
+  to {
+    opacity: 0.92;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
 @keyframes dogfight21-result-in {
   from {
     opacity: 0;
@@ -106,7 +161,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dogfight21-result {
+  .dogfight21-result,
+  .dogfight21-stamp {
     animation: none;
   }
 }
