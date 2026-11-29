@@ -17,6 +17,16 @@
   border-radius: 0.5rem;
 }
 
+.dogfight21-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #5c4a1a;
+  background: rgba(212, 175, 55, 0.08);
+  border-radius: 0.5rem;
+}
+
 .dogfight21-card-wrap {
   width: 6rem;
 }

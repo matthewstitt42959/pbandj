@@ -28,6 +28,11 @@ const MAX_TARGET = 25;
 const DEALER_STAND_MARGIN = 4; // dealer (and auto-play) stops hitting within this of target
 const RESHUFFLE_THRESHOLD = 6; // keep a continuous shoe instead of running out mid-round
 
+const STARTING_CHIPS = 100;
+const BET_OPTIONS = [5, 10, 25, 50];
+const AUTO_BET_AMOUNT = 10; // flat bet auto-play places each round
+const BLACKJACK_PAYOUT = 1.5; // 3:2, same as a real table
+
 function rollTarget() {
   return MIN_TARGET + Math.floor(Math.random() * (MAX_TARGET - MIN_TARGET + 1));
 }
@@ -63,6 +68,13 @@ function sumOf(hand, target) {
   return total;
 }
 
+// A "natural" only exists on the original 2-card deal, and only when the
+// target happens to be exactly 21 — the one case our variable target lines
+// up with real blackjack's unbeatable number.
+function isNatural(hand, target) {
+  return target === 21 && hand.length === 2 && sumOf(hand, target) === 21;
+}
+
 // Draws one card, reshuffling a fresh shoe onto the deck first if it's
 // running low — mirrors a real table topping up from a shoe mid-shift.
 function draw(deck) {
@@ -81,10 +93,9 @@ function dealHand(deck) {
   return { hand, deck: d };
 }
 
-// Deals a fresh round on top of the running match state (log, round count,
-// score tally). The immediate-bust check below is now unreachable in
-// practice (MIN_TARGET guarantees it can't happen) but stays as a guard in
-// case that constant ever changes — better a dead branch than a live bug.
+// Deals a fresh round on top of the running match state (chips, log, round
+// count, score tally) once a bet is already placed. A natural resolves
+// immediately, same as an instant bust — neither needs a Hit/Stand decision.
 function startRound(state) {
   const p = dealHand(state.deck);
   const d = dealHand(p.deck);
@@ -97,7 +108,9 @@ function startRound(state) {
     phase: 'player-turn',
     ownRevealed: false,
   };
-  return sumOf(dealt.playerHand, dealt.target) > dealt.target ? resolveRound(dealt) : dealt;
+  if (sumOf(dealt.playerHand, dealt.target) > dealt.target) return resolveRound(dealt);
+  if (isNatural(dealt.playerHand, dealt.target)) return resolveRound(dealt);
+  return dealt;
 }
 
 // The player's own second card starts hidden, mirroring the dealer's hole
@@ -107,37 +120,60 @@ function revealOwnHand(state) {
   return { ...state, ownRevealed: true };
 }
 
+// Betting happens before the cards are dealt, same as a real table — you
+// can't see your hand and then decide what to risk on it.
+function placeBet(state, amount) {
+  if (state.phase !== 'betting' || amount <= 0 || amount > state.chips) return state;
+  return startRound({ ...state, bet: amount });
+}
+
+// Ending the session on your own terms (rather than running out of chips)
+// is the other half of giving the game real stakes — a win you can bank.
+function cashOut(state) {
+  if (state.phase !== 'betting') return state;
+  return { ...state, phase: 'game-over', outcome: 'cashed-out' };
+}
+
 function initGame() {
-  return startRound({
+  return {
+    chips: STARTING_CHIPS,
+    bet: 0,
     deck: shuffle(buildDeck()),
     target: 0,
     playerHand: [],
     dealerHand: [],
-    phase: 'player-turn',
+    phase: 'betting',
+    outcome: null,
     ownRevealed: false,
     log: [],
     round: 0,
     playerWins: 0,
     dealerWins: 0,
     pushes: 0,
-  });
+  };
 }
 
 function nextRound(state) {
-  return state.phase === 'round-over' ? startRound(state) : state;
+  if (state.phase !== 'round-over') return state;
+  if (state.chips <= 0) return { ...state, phase: 'game-over', outcome: 'busted' };
+  return { ...state, phase: 'betting', bet: 0 };
 }
 
 // Bust status is always derived from the hand/target, never passed in as a
 // flag — that way a hand that was already over target when dealt resolves
 // the same way as one that busted from a Hit.
 function resolveRound(state) {
-  const { target, playerHand } = state;
+  const { target, playerHand, bet } = state;
   const playerSum = sumOf(playerHand, target);
   const playerBusted = playerSum > target;
+  const playerNatural = isNatural(playerHand, target);
   let deck = state.deck;
   let dealerHand = state.dealerHand;
 
-  if (!playerBusted) {
+  // A player natural is already a complete hand (real blackjack doesn't let
+  // the dealer draw more cards chasing it) — everything else plays out the
+  // dealer's hit/stand loop as usual.
+  if (!playerBusted && !playerNatural) {
     let dealerSum = sumOf(dealerHand, target);
     while (dealerSum < target - DEALER_STAND_MARGIN) {
       const r = draw(deck);
@@ -147,33 +183,54 @@ function resolveRound(state) {
     }
   }
   const dealerSum = sumOf(dealerHand, target);
+  const dealerNatural = isNatural(dealerHand, target);
 
   let winner;
   let msg;
+  let chipDelta;
   if (playerBusted) {
     winner = 'dealer';
     msg = `You bust at ${playerSum} (target ${target}) — dealer wins`;
+    chipDelta = -bet;
+  } else if (playerNatural && dealerNatural) {
+    winner = 'push';
+    msg = `Both deal a natural 21 — push`;
+    chipDelta = 0;
+  } else if (playerNatural) {
+    winner = 'player';
+    msg = `Blackjack! Natural 21 pays 3:2 — you win`;
+    chipDelta = Math.floor(bet * BLACKJACK_PAYOUT);
+  } else if (dealerNatural) {
+    winner = 'dealer';
+    msg = `Dealer deals a natural 21 — dealer wins`;
+    chipDelta = -bet;
   } else if (dealerSum > target) {
     winner = 'player';
     msg = `Dealer busts at ${dealerSum} (target ${target}) — you win`;
+    chipDelta = bet;
   } else if (playerSum > dealerSum) {
     winner = 'player';
     msg = `You hold ${playerSum}, dealer holds ${dealerSum} (target ${target}) — you win`;
+    chipDelta = bet;
   } else if (dealerSum > playerSum) {
     winner = 'dealer';
     msg = `Dealer holds ${dealerSum}, you hold ${playerSum} (target ${target}) — dealer wins`;
+    chipDelta = -bet;
   } else {
     winner = 'push';
     msg = `Both land on ${playerSum} (target ${target}) — push`;
+    chipDelta = 0;
   }
 
   const round = state.round + 1;
-  const entry = { id: round, round, target, playerSum, dealerSum, winner, msg };
+  const chips = state.chips + chipDelta;
+  const entry = { id: round, round, target, playerSum, dealerSum, winner, msg, bet, chipDelta };
 
   return {
     ...state,
     deck,
     dealerHand,
+    chips,
     phase: 'round-over',
     log: [...state.log, entry].slice(-60),
     round,
@@ -209,6 +266,16 @@ export default function Dogfight21Page() {
     setGame((prev) => revealOwnHand(prev));
   };
 
+  const placeBetClick = (amount) => {
+    if (autoPlay) return;
+    setGame((prev) => placeBet(prev, amount));
+  };
+
+  const cashOutClick = () => {
+    if (autoPlay) return;
+    setGame((prev) => cashOut(prev));
+  };
+
   const hit = () => {
     if (autoPlay) return;
     setGame((prev) => playerHit(prev));
@@ -229,12 +296,15 @@ export default function Dogfight21Page() {
     setGame(initGame());
   };
 
-  // Auto-play: reveal the hidden card first (its own tick, so the flip is
-  // still visible), then hit while below the dealer's own stopping
-  // threshold, stand otherwise, then move on once a round resolves.
+  // Auto-play: place a flat bet, reveal the hidden card first (its own
+  // tick, so the flip is still visible), then hit while below the dealer's
+  // own stopping threshold, stand otherwise, then move on once a round
+  // resolves. Stops itself once the session ends (busted out or cashed out).
   const autoStep = useCallback(() => {
     setGame((prev) => {
+      if (prev.phase === 'betting') return placeBet(prev, Math.min(AUTO_BET_AMOUNT, prev.chips));
       if (prev.phase === 'round-over') return nextRound(prev);
+      if (prev.phase === 'game-over') return prev;
       if (!prev.ownRevealed) return revealOwnHand(prev);
       const sum = sumOf(prev.playerHand, prev.target);
       if (sum < prev.target - DEALER_STAND_MARGIN) return playerHit(prev);
@@ -249,10 +319,14 @@ export default function Dogfight21Page() {
   }, [autoPlay, speed, autoStep]);
 
   useEffect(() => {
+    if (game.phase === 'game-over') setAutoPlay(false);
+  }, [game.phase]);
+
+  useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [game.log.length]);
 
-  const { target, playerHand, dealerHand, phase, log, playerWins, dealerWins, pushes, ownRevealed } = game;
+  const { target, playerHand, dealerHand, phase, log, playerWins, dealerWins, pushes, ownRevealed, chips, bet, outcome } = game;
   const playerSum = sumOf(playerHand, target);
   const revealed = phase === 'round-over';
   const dealerSum = sumOf(dealerHand, target);
@@ -277,6 +351,69 @@ export default function Dogfight21Page() {
           <ArcadeMenu />
         </div>
 
+        {/* Chip stack — the actual stake: what you're playing for */}
+        <div className="dogfight21-chips">
+          <span className="text-[10px] uppercase tracking-widest text-white/60">Chips</span>
+          <span className="text-3xl font-bold text-amber-400">{chips}</span>
+          {bet > 0 && phase !== 'betting' && (
+            <span className="text-xs text-white/60 ml-auto">Bet {bet}</span>
+          )}
+        </div>
+
+        {phase === 'game-over' && (
+          <div className="dogfight21-result border rounded-lg p-5 text-center border-amber-600 bg-amber-950/20">
+            <div className="text-amber-400 text-lg font-bold tracking-widest uppercase">
+              {outcome === 'cashed-out' ? 'Cashed Out' : 'Busted Out'}
+            </div>
+            <div className="text-xs text-white mt-1">
+              Finished with {chips} chip{chips === 1 ? '' : 's'} ({chips >= STARTING_CHIPS ? '+' : ''}
+              {chips - STARTING_CHIPS} from your {STARTING_CHIPS} start)
+            </div>
+            <button
+              onClick={restart}
+              className="mt-4 w-full py-2.5 px-5 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] uppercase tracking-widest rounded font-semibold transition-colors"
+            >
+              Play Again
+            </button>
+          </div>
+        )}
+
+        {phase === 'betting' && (
+          <div className="dogfight21-target">
+            <div className="w-full">
+              <div className="text-[10px] uppercase tracking-widest text-white/60 mb-2">Place Your Bet</div>
+              <div className="flex flex-wrap gap-2">
+                {BET_OPTIONS.filter((amount) => amount <= chips).map((amount) => (
+                  <button
+                    key={amount}
+                    onClick={() => placeBetClick(amount)}
+                    disabled={autoPlay}
+                    className="py-2 px-4 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white text-[11px] uppercase tracking-widest rounded font-semibold transition-colors"
+                  >
+                    {amount}
+                  </button>
+                ))}
+                <button
+                  onClick={() => placeBetClick(chips)}
+                  disabled={autoPlay}
+                  className="py-2 px-4 border border-[var(--color-border)] bg-[var(--color-surface2)] hover:border-emerald-500 disabled:opacity-50 text-white text-[11px] uppercase tracking-widest rounded transition-colors"
+                >
+                  All In
+                </button>
+              </div>
+              <button
+                onClick={cashOutClick}
+                disabled={autoPlay}
+                className="mt-3 w-full py-2 px-4 border border-amber-700 bg-transparent hover:bg-amber-950/30 disabled:opacity-50 text-amber-400 text-[11px] uppercase tracking-widest rounded transition-colors"
+              >
+                Cash Out
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(phase === 'player-turn' || phase === 'round-over') && (
+          <>
         {/* Match record bar */}
         <div>
           <div className="flex justify-between text-[10px] uppercase tracking-widest text-white mb-1.5">
@@ -416,10 +553,12 @@ export default function Dogfight21Page() {
                 onClick={nextRoundClick}
                 className="mt-3 w-full py-2.5 px-5 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] uppercase tracking-widest rounded font-semibold transition-colors"
               >
-                Next Round
+                {chips <= 0 ? 'See Results' : 'Place Next Bet'}
               </button>
             )}
           </div>
+        )}
+          </>
         )}
 
         {/* Battle log */}
@@ -439,6 +578,14 @@ export default function Dogfight21Page() {
                     }`}
                   />
                   <span className="flex-1 truncate text-white">{entry.msg}</span>
+                  <span
+                    className={`flex-shrink-0 font-mono text-[10px] tabular-nums ${
+                      entry.chipDelta > 0 ? 'text-emerald-400' : entry.chipDelta < 0 ? 'text-red-400' : 'text-white/50'
+                    }`}
+                  >
+                    {entry.chipDelta > 0 ? '+' : ''}
+                    {entry.chipDelta}
+                  </span>
                 </div>
               ))}
             </div>
@@ -447,14 +594,16 @@ export default function Dogfight21Page() {
 
         {/* Controls */}
         <div className="flex flex-wrap items-center gap-3 pt-1">
-          <button
-            onClick={() => setAutoPlay((v) => !v)}
-            className={`py-2.5 px-5 text-[11px] uppercase tracking-widest rounded font-semibold transition-colors ${
-              autoPlay ? 'bg-red-800 hover:bg-red-700 text-white' : 'bg-emerald-700 hover:bg-emerald-600 text-white'
-            }`}
-          >
-            {autoPlay ? 'Stop' : 'Auto Play'}
-          </button>
+          {phase !== 'game-over' && (
+            <button
+              onClick={() => setAutoPlay((v) => !v)}
+              className={`py-2.5 px-5 text-[11px] uppercase tracking-widest rounded font-semibold transition-colors ${
+                autoPlay ? 'bg-red-800 hover:bg-red-700 text-white' : 'bg-emerald-700 hover:bg-emerald-600 text-white'
+              }`}
+            >
+              {autoPlay ? 'Stop' : 'Auto Play'}
+            </button>
+          )}
 
           <button
             onClick={restart}
@@ -463,19 +612,21 @@ export default function Dogfight21Page() {
             Restart
           </button>
 
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-[10px] uppercase tracking-widest text-white">Speed</span>
-            <input
-              type="range"
-              min={200}
-              max={2000}
-              step={100}
-              value={2200 - speed}
-              onChange={(e) => setSpeed(2200 - Number(e.target.value))}
-              className="w-24 accent-emerald-500"
-            />
-            <span className="text-[10px] text-white w-10">{speedLabel}</span>
-          </div>
+          {phase !== 'game-over' && (
+            <div className="flex items-center gap-2 ml-auto">
+              <span className="text-[10px] uppercase tracking-widest text-white">Speed</span>
+              <input
+                type="range"
+                min={200}
+                max={2000}
+                step={100}
+                value={2200 - speed}
+                onChange={(e) => setSpeed(2200 - Number(e.target.value))}
+                className="w-24 accent-emerald-500"
+              />
+              <span className="text-[10px] text-white w-10">{speedLabel}</span>
+            </div>
+          )}
         </div>
 
       </div>
