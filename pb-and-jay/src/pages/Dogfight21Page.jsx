@@ -41,7 +41,15 @@ const BET_OPTIONS = [5, 10, 25, 50];
 const AUTO_BET_AMOUNT = 10; // flat bet auto-play places each round
 const BLACKJACK_PAYOUT = 1.5; // 3:2, same as a real table
 const SIDE_BET_COST = 5;
-const SIDE_BET_PAYOUT = 10; // 10:1 on hitting a classic natural 21
+// From a 52-card shoe (4 Aces, 16 ten-value cards), P(2-card hand is exactly
+// one Ace + one 10-value card) = 2 * (4/52) * (16/51) ≈ 4.83%, or about
+// 1-in-21. Fair (break-even) odds for that would be ~19.7:1 — 18:1 keeps
+// a modest ~8% edge, in the same range real casino side bets use, rather
+// than the old flat 10:1 (which worked out to an unreasonably harsh ~47%
+// edge given how rare this actually is). Clearly above the main bet's 3:2
+// blackjack payout, since this is a much narrower, lower-odds bet.
+const SIDE_BET_PAYOUT = 18;
+const SIDE_BET_ODDS_LABEL = '~1 in 21';
 
 function rollTarget() {
   return MIN_TARGET + Math.floor(Math.random() * (MAX_TARGET - MIN_TARGET + 1));
@@ -451,7 +459,7 @@ export default function Dogfight21Page() {
                   }`}
                 >
                   {sideBetSelected ? '✓ ' : ''}
-                  Side Bet: Classic 21 ({SIDE_BET_COST} chips, pays {SIDE_BET_PAYOUT}:1)
+                  Side Bet: Classic 21 ({SIDE_BET_COST} chips, {SIDE_BET_ODDS_LABEL}, pays {SIDE_BET_PAYOUT}:1)
                 </button>
               )}
 
@@ -563,11 +571,15 @@ export default function Dogfight21Page() {
 
           {/* Win/Bust/Lose/Push stamp over the cards — the "Round result"
               box below still has the full message; this is the at-a-glance
-              version you see without reading it. */}
+              version you see without reading it. A side-bet hit takes over
+              the stamp entirely — landing a classic 21 is the headline of
+              the round regardless of how the main hand itself finished. */}
           {phase === 'round-over' && lastEntry && (
             <div
               className={`dogfight21-stamp ${
-                lastEntry.playerBusted
+                lastEntry.sideBetHit
+                  ? 'dogfight21-stamp--blackjack'
+                  : lastEntry.playerBusted
                   ? 'dogfight21-stamp--bust'
                   : lastEntry.winner === 'player'
                   ? 'dogfight21-stamp--win'
@@ -576,7 +588,9 @@ export default function Dogfight21Page() {
                   : 'dogfight21-stamp--push'
               }`}
             >
-              {lastEntry.playerBusted
+              {lastEntry.sideBetHit
+                ? 'Blackjack!'
+                : lastEntry.playerBusted
                 ? 'Bust'
                 : lastEntry.winner === 'player'
                 ? 'Win'

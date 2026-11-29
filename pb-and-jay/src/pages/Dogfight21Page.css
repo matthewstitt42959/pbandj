@@ -133,6 +133,11 @@
   color: #d4af37;
 }
 
+.dogfight21-stamp--blackjack {
+  color: #ffd700;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7), 0 0 24px rgba(255, 215, 0, 0.55);
+}
+
 @keyframes dogfight21-stamp-in {
   from {
     opacity: 0;
