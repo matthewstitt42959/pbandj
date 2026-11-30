@@ -1,0 +1,62 @@
+# Keeps Broken Archive's deploy of this app up to date automatically.
+#
+# Broken Archive (matthewstitt42959/brokenarchive) runs this app inside its
+# own Render service by cloning it at a pinned commit from
+# platform/games.lock.json at build time (see that repo's platform/README.md).
+# Pushing here alone never rebuilds Broken Archive, so without this workflow
+# every change sits undeployed until someone manually bumps that pin.
+#
+# This job bumps the pin to this push's commit and pushes that straight to
+# Broken Archive's own master branch — which is already Render's configured
+# deploy trigger for that repo, so no separate deploy-hook call is needed.
+# One-directional by construction (this repo -> Broken Archive only, nothing
+# pushes back), so there's no circular-trigger case to guard against.
+#
+# Requires a fine-grained GitHub PAT (Contents: write, scoped to only the
+# brokenarchive repo) stored here as the BROKEN_ARCHIVE_PIN_TOKEN secret.
+name: Sync pin to Broken Archive
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  bump-pin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Broken Archive
+        uses: actions/checkout@v4
+        with:
+          repository: matthewstitt42959/brokenarchive
+          ref: master
+          token: ${{ secrets.BROKEN_ARCHIVE_PIN_TOKEN }}
+
+      - name: Bump pbandj pin to this commit
+        run: |
+          set -euo pipefail
+          jq --arg sha "${{ github.sha }}" '.pbandj.sha = $sha' platform/games.lock.json > platform/games.lock.json.tmp
+          mv platform/games.lock.json.tmp platform/games.lock.json
+
+      - name: Commit and push (retry on race with another app's bump)
+        run: |
+          set -euo pipefail
+          git config user.name "pbandj-deploy-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add platform/games.lock.json
+          if git diff --cached --quiet; then
+            echo "Pin already up to date, nothing to push."
+            exit 0
+          fi
+          git commit -m "Bump pbandj pin to ${GITHUB_SHA}"
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:master; then
+              echo "Pushed on attempt $attempt"
+              exit 0
+            fi
+            echo "Push failed (attempt $attempt), fetching + rebasing and retrying..."
+            git fetch origin master
+            git rebase origin/master
+            sleep $(( (RANDOM % 5) + 1 ))
+          done
+          echo "Failed to push after 5 attempts" >&2
+          exit 1
