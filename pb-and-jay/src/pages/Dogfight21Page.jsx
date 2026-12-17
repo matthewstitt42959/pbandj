@@ -37,6 +37,26 @@ const DEALER_STAND_MARGIN = 4; // dealer (and auto-play) stops hitting within th
 const RESHUFFLE_THRESHOLD = 6; // keep a continuous shoe instead of running out mid-round
 
 const STARTING_CHIPS = 100;
+// Play-money bankroll persisted per device. Going bust resets it to
+// STARTING_CHIPS so you can always play again.
+const BANKROLL_KEY = 'dogfight21:bankroll';
+
+function loadBankroll() {
+  try {
+    const n = parseInt(window.localStorage.getItem(BANKROLL_KEY), 10);
+    return Number.isFinite(n) && n > 0 ? n : STARTING_CHIPS;
+  } catch {
+    return STARTING_CHIPS;
+  }
+}
+
+function saveBankroll(chips) {
+  try {
+    window.localStorage.setItem(BANKROLL_KEY, String(chips > 0 ? chips : STARTING_CHIPS));
+  } catch {
+    /* storage unavailable (private mode / quota) — play on without saving */
+  }
+}
 const BET_OPTIONS = [5, 10, 25, 50];
 const AUTO_BET_AMOUNT = 10; // flat bet auto-play places each round
 const BLACKJACK_PAYOUT = 1.5; // 3:2, same as a real table
@@ -163,8 +183,10 @@ function cashOut(state) {
 }
 
 function initGame() {
+  const startChips = loadBankroll();
   return {
-    chips: STARTING_CHIPS,
+    startChips,
+    chips: startChips,
     bet: 0,
     sideBet: 0,
     deck: shuffle(buildDeck()),
@@ -303,6 +325,11 @@ export default function Dogfight21Page() {
   const [sideBetSelected, setSideBetSelected] = useState(false);
   const logRef = useRef(null);
 
+  // Bank the balance whenever it changes (only moves when a round resolves).
+  useEffect(() => {
+    saveBankroll(game.chips);
+  }, [game.chips]);
+
   const revealHand = () => {
     if (autoPlay) return;
     setGame((prev) => revealOwnHand(prev));
@@ -412,8 +439,8 @@ export default function Dogfight21Page() {
               {outcome === 'cashed-out' ? 'Cashed Out' : 'Busted Out'}
             </div>
             <div className="text-xs text-white mt-1">
-              Finished with {chips} chip{chips === 1 ? '' : 's'} ({chips >= STARTING_CHIPS ? '+' : ''}
-              {chips - STARTING_CHIPS} from your {STARTING_CHIPS} start)
+              Finished with {chips} chip{chips === 1 ? '' : 's'} ({chips >= game.startChips ? '+' : ''}
+              {chips - game.startChips} from your {game.startChips} start)
             </div>
             <button
               onClick={restart}
