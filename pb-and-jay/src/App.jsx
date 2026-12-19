@@ -14,6 +14,7 @@ import AuthCallback from './pages/AuthCallback';
 import RegisterPage from './pages/RegisterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import VerifyEmailPage from './pages/VerifyEmailPage';
 import CharacterCreate from './pages/CharacterCreate';
 import CharacterSheet from './pages/CharacterSheet';
 import DashboardPage from './pages/DashboardPage';
@@ -28,7 +29,7 @@ import WikiPage from './pages/WikiPage';
 // Arcade-wide pages are chrome-free: the plane-card games and auth (sign-in is
 // entered from the Games Hub on the main platform, not PB & Jay specifically —
 // PB & Jay's navbar only makes sense once you're inside the PB & Jay app itself).
-const ARCADE_WIDE_PATHS = ['/login', '/register', '/forgot-password', '/auth/reset', '/auth/callback'];
+const ARCADE_WIDE_PATHS = ['/login', '/register', '/forgot-password', '/auth/reset', '/auth/verify', '/auth/callback'];
 function AppShell() {
   const location = useLocation();
   const hideChrome =
@@ -51,6 +52,7 @@ function AppShell() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/auth/reset" element={<ResetPasswordPage />} />
+      <Route path="/auth/verify" element={<VerifyEmailPage />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
 
       {/* PB & Jay — auth-required routes */}

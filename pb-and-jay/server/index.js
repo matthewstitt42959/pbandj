@@ -10,24 +10,28 @@ import { createHmac, randomBytes } from 'crypto';
 import { getProvider, listProviders } from './providers/index.js';
 import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
+import { assertSessionSecret, getSessionSecret } from './secret.js';
+import { signSessionToken, verifySessionToken } from './tokens.js';
+import { buildCorsOptions } from './cors-config.js';
+import { newVerificationFields, isVerifyTokenUsable, publicUser } from './verification.js';
+import { rateLimit } from 'express-rate-limit';
 import { requireAiQuota } from './aiUsage.js';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { sendDmPostNotification, sendMembershipConfirmation, sendPasswordResetEmail, isEmailEnabled } from './email.js';
+import { sendDmPostNotification, sendMembershipConfirmation, sendPasswordResetEmail, sendVerificationEmail, isEmailEnabled } from './email.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distPath = path.join(__dirname, '..', 'dist');
 const isProduction = process.env.NODE_ENV === 'production';
 
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
+assertSessionSecret(); // fail fast: no fallback secret
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 // --- AI DM auth ---
 function makeToken(password) {
-  const secret = process.env.SESSION_SECRET || 'pbandj-secret';
-  return createHmac('sha256', secret).update(password).digest('hex');
+  return createHmac('sha256', getSessionSecret()).update(password).digest('hex');
 }
 
 // DB-first password lookup with 30s in-memory cache
@@ -59,9 +63,9 @@ async function requireAiAuth(req, res, next) {
   next();
 }
 
-if (!isProduction) {
-  app.use(cors());
-}
+// Render terminates TLS in front of us; trust one proxy hop so rate limiting sees real client IPs.
+app.set('trust proxy', 1);
+app.use(cors(buildCorsOptions()));
 app.use(express.json({ limit: '1mb' }));
 
 function buildUserPrompt(posts) {
@@ -80,19 +84,35 @@ function buildUserPrompt(posts) {
 }
 
 // --- Custom auth (email + password) ---
-const JWT_SECRET = process.env.SESSION_SECRET || 'pbandj-secret';
+const signToken = signSessionToken;
+const safeUser = publicUser;
 
-function signToken(user) {
-  return jwt.sign(
-    { userId: user.id, email: user.email, username: user.username, role: user.role },
-    JWT_SECRET,
-    { expiresIn: '30d' }
-  );
-}
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many attempts — please wait a few minutes and try again' },
+});
+const resendLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many verification emails requested — please try again later' },
+});
+app.use('/api/auth', authLimiter);
 
-function safeUser(user) {
-  const { password, ...rest } = user;
-  return rest;
+async function issueVerificationEmail(user) {
+  const fields = newVerificationFields();
+  await prisma.user.update({ where: { id: user.id }, data: fields });
+  if (!isEmailEnabled()) return;
+  const appUrl = process.env.APP_URL || 'http://localhost:5173';
+  sendVerificationEmail({
+    email: user.email,
+    displayName: user.displayName,
+    verifyUrl: `${appUrl}/auth/verify?token=${fields.verifyToken}`,
+  }).catch(err => console.error('Verification email error:', err.message));
 }
 
 app.post('/api/auth/register', async (req, res) => {
@@ -112,6 +132,8 @@ app.post('/api/auth/register', async (req, res) => {
     const user = await prisma.user.create({
       data: { email: email.trim().toLowerCase(), password: hash, username: cleanUsername, displayName: displayName.trim() },
     });
+    // Verification must never block registration or play.
+    await issueVerificationEmail(user).catch(err => console.error('Verification setup error:', err.message));
     res.status(201).json({ token: signToken(user), user: safeUser(user) });
   } catch (err) {
     if (err.code === 'P2002') {
@@ -195,6 +217,64 @@ app.post('/api/auth/reset-password', async (req, res) => {
   }
 });
 
+app.get('/api/auth/verify-email', async (req, res) => {
+  // Read-only check so mail scanners that prefetch links can't burn the token.
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+  if (!token) return res.status(400).json({ error: 'Token is required' });
+  try {
+    const user = await prisma.user.findUnique({ where: { verifyToken: token } });
+    res.json({ valid: isVerifyTokenUsable(user) });
+  } catch (err) {
+    console.error('Verify-email check error:', err.message);
+    res.status(500).json({ error: 'Something went wrong — please try again' });
+  }
+});
+
+app.post('/api/auth/verify-email', async (req, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  if (!token) return res.status(400).json({ error: 'Token is required' });
+  try {
+    const user = await prisma.user.findUnique({ where: { verifyToken: token } });
+    if (!isVerifyTokenUsable(user)) {
+      return res.status(400).json({ error: 'This verification link is invalid or has expired — request a new one' });
+    }
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerifiedAt: new Date(), verifyToken: null, verifyTokenExpiresAt: null },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Verify-email error:', err.message);
+    res.status(500).json({ error: 'Something went wrong — please try again' });
+  }
+});
+
+app.post('/api/auth/resend-verification', resendLimiter, requireAuth, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.authUser.id } });
+    if (!user) return res.status(404).json({ error: 'Profile not found' });
+    if (user.emailVerifiedAt) return res.json({ ok: true, alreadyVerified: true });
+    await issueVerificationEmail(user);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Resend-verification error:', err.message);
+    res.status(500).json({ error: 'Something went wrong — please try again' });
+  }
+});
+
+// Re-issue a session token from current DB state (e.g. after verifying email,
+// so the emailVerified claim is up to date without a full sign-in).
+app.post('/api/auth/refresh', requireAuth, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.authUser.id } });
+    if (!user) return res.status(401).json({ error: 'Session expired — please sign in again' });
+    res.json({ token: signToken(user), user: safeUser(user) });
+  } catch (err) {
+    console.error('Refresh error:', err.message);
+    res.status(500).json({ error: 'Something went wrong — please try again' });
+  }
+});
+
 // --- AI DM paywall unlock ---
 app.post('/api/auth/unlock', async (req, res) => {
   const password = await getAiPassword();
@@ -271,7 +351,7 @@ function getRequestUserId(req) {
   const auth = req.headers.authorization;
   if (!auth?.startsWith('Bearer ')) return null;
   try {
-    const payload = jwt.verify(auth.slice(7), JWT_SECRET);
+    const payload = verifySessionToken(auth.slice(7));
     return payload.userId ?? null;
   } catch { return null; }
 }
@@ -336,7 +416,7 @@ app.get('/api/users/me', requireAuth, async (req, res) => {
       include: { characters: { where: { isAiCharacter: false }, orderBy: { createdAt: 'desc' } } },
     });
     if (!user) return res.status(404).json({ error: 'Profile not found' });
-    res.json(user);
+    res.json(safeUser(user));
   } catch (err) {
     console.error('GET /api/users/me error:', err.message);
     res.status(500).json({ error: err.message });

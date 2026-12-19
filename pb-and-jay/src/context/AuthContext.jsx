@@ -65,6 +65,15 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  // Re-issue the session token from current server state (e.g. after verifying email).
+  const refreshSession = async () => {
+    const data = await apiFetch('/api/auth/refresh', { method: 'POST' });
+    setToken(data.token);
+    const profile = await apiFetch('/api/users/me');
+    setUser(profile);
+    return profile;
+  };
+
   const signOut = () => {
     clearToken();
     setUser(null);
@@ -80,7 +89,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, register, signOut, authFetch, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, signIn, register, signOut, authFetch, updateProfile, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

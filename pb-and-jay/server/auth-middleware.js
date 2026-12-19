@@ -1,6 +1,4 @@
-import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.SESSION_SECRET || 'pbandj-secret';
+import { verifySessionToken } from './tokens.js';
 
 export function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -9,9 +7,15 @@ export function requireAuth(req, res, next) {
   }
   const token = authHeader.slice(7);
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
+    const payload = verifySessionToken(token);
     // Keep id/email shape so existing endpoints work without changes
-    req.authUser = { id: payload.userId, email: payload.email, username: payload.username, role: payload.role };
+    req.authUser = {
+      id: payload.userId,
+      email: payload.email,
+      username: payload.username,
+      role: payload.role,
+      emailVerified: payload.emailVerified === true,
+    };
     next();
   } catch {
     return res.status(401).json({ error: 'Session expired — please sign in again' });

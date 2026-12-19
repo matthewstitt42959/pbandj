@@ -191,6 +191,7 @@ function ChangePasswordForm({ authFetch }) {
 
 const DashboardPage = () => {
   const { user, authFetch, signOut, updateProfile } = useAuth();
+  const [verifyMsg, setVerifyMsg] = useState('');
   const { setPlayerCharacter } = useGame();
   const navigate = useNavigate();
   const [characters, setCharacters] = useState([]);
@@ -282,6 +283,29 @@ const DashboardPage = () => {
 
   return (
     <div className="dash-page">
+      {user && user.emailVerified === false && (
+        <div className="auth-error-box" role="status">
+          <span className="auth-error-icon">!</span>
+          <span>
+            Please verify your email address. Check your inbox for a link.{' '}
+            <button
+              type="button"
+              className="auth-link"
+              onClick={async () => {
+                try {
+                  await authFetch('/api/auth/resend-verification', { method: 'POST' });
+                  setVerifyMsg('Verification email sent.');
+                } catch (err) {
+                  setVerifyMsg(err.message);
+                }
+              }}
+            >
+              Resend email
+            </button>{' '}
+            {verifyMsg}
+          </span>
+        </div>
+      )}
       <header className="dash-header">
         <div>
           <h1 className="dash-header__title">Welcome back, {user?.displayName ?? 'Adventurer'}</h1>

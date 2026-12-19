@@ -83,6 +83,37 @@ export async function sendPasswordResetEmail({ email, displayName, resetUrl }) {
   });
 }
 
+export async function sendVerificationEmail({ email, displayName, verifyUrl }) {
+  if (!transporter) return;
+
+  await transporter.sendMail({
+    from: `"PB & Jay" <${GMAIL_USER}>`,
+    to: email,
+    subject: 'Verify your PB & Jay email',
+    text: [
+      `Hi ${displayName},`,
+      '',
+      'Please confirm your email address for your PB & Jay account.',
+      '',
+      `Verify your email: ${verifyUrl}`,
+      '',
+      'This link expires in 24 hours. If you didn’t create this account, you can ignore this email.',
+    ].join('\n'),
+    html: `
+      <p style="font-family:sans-serif;color:#333">Hi ${displayName},</p>
+      <p style="font-family:sans-serif;color:#333">
+        Please confirm your email address for your PB &amp; Jay account.
+      </p>
+      <p style="margin-top:1.5rem">
+        <a href="${verifyUrl}" style="${BTN}">Verify email →</a>
+      </p>
+      <p style="font-family:sans-serif;color:#888;font-size:0.85rem;margin-top:1.5rem">
+        This link expires in 24 hours. If you didn't create this account, you can ignore this email.
+      </p>
+    `,
+  });
+}
+
 export async function sendDmPostNotification({ campaignName, dmName, postContent, playerEmails }) {
   if (!transporter || playerEmails.length === 0) return;
 
