@@ -1,69 +1,62 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { describeSpells } from '../../utils/spellBook';
 import './CharacterTabs.css';
 
+/** The character's spells. Tap one to read what it does. */
 const SpellsTab = ({ character }) => {
-  const [expandedDesc, setExpandedDesc] = useState(new Set());
+  const { authFetch } = useAuth();
+  const [book, setBook] = useState(null); // null while it loads
+  const [open, setOpen] = useState(new Set());
+
+  useEffect(() => {
+    let live = true;
+    authFetch('/api/spells')
+      .then(list => { if (live) setBook(Array.isArray(list) ? list : []); })
+      .catch(() => { if (live) setBook([]); });
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!character) return null;
 
-  const spells = Array.isArray(character.spells) ? character.spells : [];
-
-  const toggleDesc = (i) => {
-    setExpandedDesc(prev => {
-      const next = new Set(prev);
-      next.has(i) ? next.delete(i) : next.add(i);
-      return next;
-    });
-  };
-
-  const byLevel = spells.reduce((acc, s, i) => {
-    const entry = typeof s === 'string' ? { name: s, level: 0, _idx: i } : { ...s, _idx: i };
-    const lvl = entry.level ?? 0;
-    if (!acc[lvl]) acc[lvl] = [];
-    acc[lvl].push(entry);
-    return acc;
-  }, {});
+  const groups = describeSpells(character.spells, book ?? []);
+  const toggle = name => setOpen(prev => {
+    const next = new Set(prev);
+    if (!next.delete(name)) next.add(name);
+    return next;
+  });
 
   return (
     <div className="tab-panel">
       <h4>Spells &amp; Abilities</h4>
-      <p className="spells-tab-hint">Manage your spell list on your Character Sheet.</p>
-      {spells.length === 0 ? (
-        <p className="empty-state">No spells added yet — visit your Character Sheet to pick spells.</p>
-      ) : (
-        Object.entries(byLevel)
-          .sort(([a], [b]) => Number(a) - Number(b))
-          .map(([lvl, group]) => (
-            <div key={lvl} className="spells-level-group">
-              <h5 className="spells-level-heading">
-                {Number(lvl) === 0 ? 'Cantrips' : `Level ${lvl}`}
-              </h5>
-              <ul className="item-list">
-                {group.map((spell) => (
-                  <li key={spell._idx} className="item-list__row item-list__row--spell">
-                    <div className="spell-row-main">
-                      <span className="spell-row-name">{spell.name}</span>
-                      {spell.description && (
-                        <button
-                          className="spell-desc-btn"
-                          onClick={() => toggleDesc(spell._idx)}
-                        >
-                          {expandedDesc.has(spell._idx) ? 'hide' : 'details'}
-                        </button>
-                      )}
+      <p className="spells-tab-hint">{groups.length ? 'Tap a spell to read what it does. Change your list on your Character Sheet.' : 'Manage your spell list on your Character Sheet.'}</p>
+      {groups.length === 0 && <p className="empty-state">No spells added yet — visit your Character Sheet to pick spells.</p>}
+      {groups.map(([level, spells]) => (
+        <div key={level} className="spells-level-group">
+          <h5 className="spells-level-heading">{level === 0 ? 'Cantrips' : `Level ${level}`}</h5>
+          <ul className="item-list">
+            {spells.map(spell => {
+              const shown = open.has(spell.name);
+              const facts = [spell.castingTime, spell.range && `Range ${spell.range}`, spell.duration].filter(Boolean).join(' · ');
+              return (
+                <li key={spell.name} className="item-list__row item-list__row--spell">
+                  <button type="button" className="spell-row-btn" aria-expanded={shown} onClick={() => toggle(spell.name)}>
+                    <span className="spell-row-name">{spell.name}</span>
+                    <span className="spell-row-arrow" aria-hidden="true">{shown ? '▲' : '▼'}</span>
+                  </button>
+                  {spell.notes && <p className="spell-row-notes">{spell.notes}</p>}
+                  {shown && (
+                    <div className="spell-row-desc">
+                      {facts && <p className="spell-row-facts">{facts}</p>}
+                      <p>{spell.description || (book === null ? 'Loading…' : 'No description for this one in the Spellbook.')}</p>
                     </div>
-                    {spell.notes && (
-                      <p className="spell-row-notes">{spell.notes}</p>
-                    )}
-                    {expandedDesc.has(spell._idx) && spell.description && (
-                      <p className="spell-row-desc">{spell.description}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-      )}
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </div>
   );
 };
