@@ -1217,3 +1217,88 @@
   font-size: 0.95rem;
   color: #c9cde0;
 }
+
+/* A DM post in a window of its own */
+.log-entry__open {
+  margin-left: auto;
+  margin-right: 0.6rem;
+  padding: 0.35rem 0.6rem;
+  background: none;
+  border: 1px solid rgba(255, 200, 87, 0.4);
+  border-radius: 6px;
+  color: #ffc857;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.log-entry__body--opens {
+  cursor: pointer;
+}
+
+.post-reader {
+  width: min(680px, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgba(255, 200, 87, 0.45);
+  border-radius: 12px;
+  background: #1e1e2e;
+  color: #f1eff8;
+}
+
+.post-reader::backdrop {
+  background: rgba(5, 5, 12, 0.8);
+}
+
+.post-reader__page {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 1.5rem - 2px);
+}
+
+.post-reader__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.9rem 1.2rem 0.6rem;
+  color: #ffc857;
+}
+
+.post-reader__head time {
+  font-size: 0.8rem;
+  color: #9aa0b8;
+}
+
+.post-reader__text {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.2rem;
+}
+
+.post-reader__text:focus {
+  outline: none;
+}
+
+.post-reader__text p {
+  margin: 0 0 1rem;
+  font-size: 1.2rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.post-reader__text p:empty {
+  display: none;
+}
+
+.post-reader__text .log-roll {
+  font-size: 1rem;
+}
+
+.post-reader__close {
+  margin: 0.8rem 1.2rem 1rem;
+  min-height: 48px;
+}

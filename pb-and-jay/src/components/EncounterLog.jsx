@@ -25,9 +25,40 @@ function AiActionsAccordion({ aiActions }) {
   );
 }
 
+function PostText({ content }) {
+  return content.split('\n').map((line, i) => (
+    <p key={i} className={line.startsWith('🎲 ') ? 'log-roll' : undefined}>{line}</p>
+  ));
+}
+
+/** One post in a window of its own, in large text. Esc, the button or a tap outside closes it. */
+function PostReader({ post, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog.open) dialog.showModal();
+    const { overflow } = document.body.style;
+    document.body.style.overflow = 'hidden'; // the page behind stays put
+    return () => { document.body.style.overflow = overflow; };
+  }, []);
+  return (
+    <dialog ref={ref} className="post-reader" aria-label={`Post by ${post.author}`} onClose={onClose} onClick={e => { if (e.target === ref.current) ref.current.close(); }}>
+      <div className="post-reader__page">
+        <header className="post-reader__head">
+          <strong>{post.author}</strong>
+          <time>{formatTime(post.timestamp)}</time>
+        </header>
+        <div className="post-reader__text" tabIndex={0}><PostText content={post.content} /></div>
+        <button type="button" className="btn btn--primary post-reader__close" onClick={() => ref.current.close()}>Close</button>
+      </div>
+    </dialog>
+  );
+}
+
 function PostEntry({ post, canEdit, onEdit, onDelete }) {
   const isDM = post.type === 'dm';
   const [expanded, setExpanded] = useState(false);
+  const [reading, setReading] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(post.content);
   const [saving, setSaving] = useState(false);
@@ -56,6 +87,7 @@ function PostEntry({ post, canEdit, onEdit, onDelete }) {
     <article className={`log-entry ${isDM ? 'log-entry--dm' : 'log-entry--player'}`}>
       <header className="log-entry__header">
         <span className="log-entry__author">{post.author}</span>
+        {isDM && !editing && <button type="button" className="log-entry__open" onClick={() => setReading(true)}>⤢ Open</button>}
         <div className="log-entry__meta">
           <time className="log-entry__time">{formatTime(post.timestamp)}</time>
           {canEdit && (
@@ -85,18 +117,23 @@ function PostEntry({ post, canEdit, onEdit, onDelete }) {
         </div>
       ) : (
         <>
-          <div className={`log-entry__body${isLong && !expanded ? ' log-entry__body--clamped' : ''}`}>
-            {post.content.split('\n').map((line, i) => (
-              <p key={i} className={line.startsWith('🎲 ') ? 'log-roll' : undefined}>{line}</p>
-            ))}
+          {/* Tapping a DM post opens it too, unless the tap was selecting text */}
+          <div
+            className={`log-entry__body${isLong && !expanded ? ' log-entry__body--clamped' : ''}${isDM ? ' log-entry__body--opens' : ''}`}
+            onClick={isDM ? () => { if (!window.getSelection()?.toString()) setReading(true); } : undefined}
+          >
+            <PostText content={post.content} />
           </div>
-          {isLong && (
+          {isLong && isDM && <button className="read-more-btn" onClick={() => setReading(true)}>Read it all</button>}
+          {isLong && !isDM && (
             <button className="read-more-btn" onClick={() => setExpanded(e => !e)}>
               {expanded ? 'Show less' : 'Read more'}
             </button>
           )}
         </>
       )}
+
+      {reading && <PostReader post={post} onClose={() => setReading(false)} />}
 
       {isDM && post.aiActions?.length > 0 && (
         <AiActionsAccordion aiActions={post.aiActions} />
