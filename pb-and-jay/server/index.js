@@ -1096,13 +1096,18 @@ app.get('/api/campaigns/:id/posts', requireAuth, async (req, res) => {
 
 // Create a post
 app.post('/api/campaigns/:id/posts', requireAuth, async (req, res) => {
-  const { author, type, content, aiActions } = req.body;
+  const { author, type, content, aiActions, id } = req.body;
   if (!author?.trim() || !content?.trim()) {
     return res.status(400).json({ error: 'author and content required' });
   }
   try {
+    const known = typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) ? id : undefined;
+    // The browser sends the same id when it tries again, so a post is never saved twice.
+    const before = known && await prisma.campaignPost.findFirst({ where: { id: known, campaignId: req.params.id, authorId: req.authUser.id } });
+    if (before) return res.json({ id: before.id, author: before.author, authorId: before.authorId, type: before.type, content: before.content, aiActions: before.aiActions ?? undefined, timestamp: before.createdAt.getTime() });
     const post = await prisma.campaignPost.create({
       data: {
+        ...(known && { id: known }),
         campaignId: req.params.id,
         author: author.trim(),
         authorId: req.authUser.id,

@@ -254,13 +254,7 @@ const GameBoard = () => {
     if (mobileTab !== 'log') handleMobileTab('log');
   };
 
-  const handlePost = (content) => {
-    if (asDm) {
-      submitDMPost(content);
-    } else {
-      submitCharacterPost(content);
-    }
-  };
+  const handlePost = content => (asDm ? submitDMPost(content) : submitCharacterPost(content));
 
   return (
     <>
@@ -512,6 +506,7 @@ const GameBoard = () => {
                 authorName={asDm ? 'DM' : myCharacter?.name}
                 appendText={!asDm || !assistInsert || diceInsert?.ts > assistInsert.ts ? diceInsert : assistInsert}
                 onSubmit={handlePost}
+                draftKey={`pb-and-jay-draft-${campaign.id}`}
                 disabled={isLoadingDM}
                 submitLabel={asDm ? 'Post DM Narration' : 'Post Action'}
                 placeholder={

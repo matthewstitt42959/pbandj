@@ -1,3 +1,4 @@
+import { savePost } from '../utils/savePost';
 import React, { createContext, useContext, useReducer, useState, useEffect, useCallback, useRef } from 'react';
 import { createNewCampaign } from '../data/defaultCampaign';
 import { requestDMResponse, requestPlayerResponse } from '../services/aiDM';
@@ -510,21 +511,11 @@ export function GameProvider({ children }) {
   const addPost = useCallback(async (author, content, type = 'player', aiActions = null) => {
     const campaignId = state.campaign?.id;
     if (campaignId) {
-      try {
-        const tok = localStorage.getItem('pb-and-jay-token');
-        const res = await fetch(`/api/campaigns/${campaignId}/posts`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
-          body: JSON.stringify({ author, type, content, aiActions }),
-        });
-        if (res.ok) {
-          const post = await res.json();
-          dispatch({ type: 'ADD_POST', post });
-          return post;
-        }
-      } catch {}
+      const post = await savePost(campaignId, { author, type, content, aiActions });
+      dispatch({ type: 'ADD_POST', post });
+      return post;
     }
-    // Fallback for sandbox / offline
+    // The sandbox has no campaign to save to
     const post = {
       id: `post-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       author, type, content, timestamp: Date.now(),
@@ -535,13 +526,17 @@ export function GameProvider({ children }) {
   }, [state.campaign?.id]);
 
   const submitCharacterPost = useCallback(
-    (content) => {
+    async (content) => {
       if (!state.campaign) return;
       // Always post as the viewer's own character, not just the selected one
       const character = state.characters.find(c => c.isOwn) ?? state.characters[state.activeCharacterIndex];
       if (!character) return;
-      const finalContent = applyRollToContent(content);
-      addPost(character.name, finalContent, 'player');
+      const finalContent = content.includes('🎲 ') ? content : applyRollToContent(content); // a second try keeps the first roll
+      try {
+        await addPost(character.name, finalContent, 'player');
+      } catch (err) {
+        throw Object.assign(err, { text: finalContent });
+      }
       dispatch({ type: 'RECORD_ROUND_POST', name: character.name });
     },
     [state, addPost]
@@ -659,7 +654,7 @@ export function GameProvider({ children }) {
   const submitDMPost = useCallback(
     (content) => {
       if (!state.campaign || !content.trim()) return;
-      addPost('DM', content.trim(), 'dm');
+      return addPost('DM', content.trim(), 'dm');
     },
     [state.campaign, addPost]
   );
