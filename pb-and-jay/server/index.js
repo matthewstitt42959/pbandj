@@ -12,6 +12,7 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
+import { ensureTables } from './ensureTables.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { sendDmPostNotification, sendMembershipConfirmation, sendPasswordResetEmail, isEmailEnabled } from './email.js';
@@ -1819,6 +1820,7 @@ if (isProduction) {
 }
 
 const server = app.listen(PORT, () => {
+  ensureTables(prisma);
   seedRules();
   try {
     const provider = getProvider();
