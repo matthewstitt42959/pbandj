@@ -83,7 +83,13 @@
 
 /* windows */
 .bb-panels { display: grid; grid-template-columns: 1fr 190px; gap: 0.5rem; margin-top: 0.5rem; }
-.bb-log { height: 9.6rem; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.bb-log {
+  height: 9.6rem; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column;
+  scrollbar-width: thin; scrollbar-color: #f4f5ff #0b1258;
+}
+.bb-log:focus-visible { outline: 3px solid #ffd866; outline-offset: 1px; }
+.bb-log .bb-line { flex: none; }
+.bb-log .bb-line:first-child { margin-top: auto; }
 .bb-line { margin: 0 0 0.25rem; color: #aab3e6; }
 .bb-line--now { color: #fff; }
 .bb-line--now.bb-line--hurt { color: #ffab99; }

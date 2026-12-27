@@ -161,6 +161,17 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const [log, setLog] = useState([]);
   const menuRef = useRef(null);
   const finished = useRef(false);
+  const logRef = useRef(null);
+  const following = useRef(true); // false while the player has scrolled up to read back
+
+  useEffect(() => {
+    const box = logRef.current;
+    if (box && following.current) box.scrollTop = box.scrollHeight;
+  }, [log]);
+  const onLogScroll = () => {
+    const box = logRef.current;
+    following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+  };
 
   const playing = shown < state.events.length;
   const event = state.events[Math.max(0, shown - 1)];
@@ -171,7 +182,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
     if (!playing) return undefined;
     const last = shown > 0 ? PACE[state.events[shown - 1].kind] ?? 800 : 150;
     const t = setTimeout(() => {
-      setLog(prev => [...prev, state.events[shown]].slice(-40));
+      setLog(prev => [...prev, state.events[shown]]);
       setShown(n => n + 1);
     }, last);
     return () => clearTimeout(t);
@@ -186,11 +197,12 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
 
   const skip = () => {
     if (!playing) return;
-    setLog(prev => [...prev, ...state.events.slice(shown)].slice(-40));
+    setLog(prev => [...prev, ...state.events.slice(shown)]);
     setShown(state.events.length);
   };
   const choose = (action) => {
     if (!canAct) return;
+    following.current = true;
     setState(act(state, action));
     setShown(0);
   };
@@ -231,8 +243,8 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
       </div>
 
       <div className="bb-panels">
-        <div className="bb-window bb-log" aria-live="polite">
-          {log.slice(-4).map((e, i, all) => <p key={`${log.length}-${i}`} className={`bb-line bb-line--${e.kind}${i === all.length - 1 ? ' bb-line--now' : ''}`}>{e.text}</p>)}
+        <div className="bb-window bb-log" role="log" aria-label="Battle log" tabIndex={0} ref={logRef} onScroll={onLogScroll}>
+          {log.map((e, i) => <p key={i} className={`bb-line bb-line--${e.kind}${i === log.length - 1 ? ' bb-line--now' : ''}`}>{e.text}</p>)}
         </div>
         <div className="bb-window bb-status">
           <strong>{hero.name}</strong>
