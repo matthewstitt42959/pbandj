@@ -9,7 +9,7 @@ This doc exists so the next game doesn't have to be a judgment call about where 
 |---|---|---|
 | **Arcade-wide** | the Hub (`/`), sign-in (`/login`, `/register`, password reset) | this app's own router |
 | **Internal mini-game** | Aerial War, Dogfight 21, Chess at Sea | this app's own router, under `/games/<slug>` |
-| **PB & Jay** (the flagship) | the D&D campaign app itself | this app's own router, flat top-level paths (`/pbj`, `/dashboard`, `/campaigns`, `/dm`, `/admin`, `/character/*`, `/wiki`, `/rules`) |
+| **PB & Jay** (the flagship) | the D&D campaign app itself | this app's own router, flat top-level paths (`/pbj`, `/dashboard`, `/campaigns`, `/dm`, `/admin`, `/character/*`, `/boss`, `/wiki`, `/rules`) |
 | **Separate app** | Skyward Islands, cwb-foundry | its own repo, its own Render service — just linked from the Hub |
 
 The PB & Jay routes being flat (not nested under `/pbj/*`) is a known inconsistency —
@@ -32,6 +32,16 @@ arcade-wide routes just because the URL doesn't say so.
   `CWB_FOUNDRY_URL` for the pattern). Don't try to fold a separate app into this
   app's own router or Render service — different stack, different deploy cadence,
   and coupling them would make a crash or redeploy in one take down the other.
+
+## Boss Battle (`/boss`)
+
+One of the player's own characters against one boss. All rules live in
+`src/data/bossBattle.js` (pure, no React or network), and the screen in
+`src/components/bossBattle/` only plays back the events it returns. A boss is a data
+object (`CONDUCTOR`): turn patterns, damage shares and the lines that hint at each move.
+`src/data/bossTuning.js` sets boss HP per character by simulating fights, so the best
+simulated play wins about 45% of the time. Fights never write to the saved character;
+attempts and discovered notes are kept in `localStorage`.
 
 ## Chrome: who gets the navbar
 

@@ -1,0 +1,31 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import BossBattle from '../components/bossBattle/BossBattle';
+import { useAuth } from '../context/AuthContext';
+
+export default function BossBattlePage() {
+  const { authFetch } = useAuth();
+  const [characters, setCharacters] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    authFetch('/api/characters')
+      .then(all => { if (live) setCharacters(all.filter(c => !c.isRetired)); })
+      .catch(err => { if (live) setError(err.message); });
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error) return <p role="alert">Your characters could not be loaded: {error}</p>;
+  if (!characters) return <p>Loading your characters…</p>;
+  if (!characters.length) {
+    return (
+      <div className="homepage__card">
+        <h2>You need a character first</h2>
+        <p>The boss fights one of your own characters.</p>
+        <Link to="/character/create" className="btn btn--primary">Build a character</Link>
+      </div>
+    );
+  }
+  return <BossBattle characters={characters} />;
+}

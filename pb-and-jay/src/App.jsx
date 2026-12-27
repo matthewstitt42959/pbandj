@@ -24,6 +24,7 @@ import CampaignListPage from './pages/CampaignListPage';
 import CampaignManagePage from './pages/CampaignManagePage';
 import RulesPage from './pages/RulesPage';
 import WikiPage from './pages/WikiPage';
+import BossBattlePage from './pages/BossBattlePage';
 
 // Arcade-wide pages are chrome-free: the plane-card games and auth (sign-in is
 // entered from the Games Hub on the main platform, not PB & Jay specifically —
@@ -62,6 +63,9 @@ function AppShell() {
       } />
       <Route path="/dashboard" element={
         <PrivateRoute><DashboardPage /></PrivateRoute>
+      } />
+      <Route path="/boss" element={
+        <PrivateRoute><BossBattlePage /></PrivateRoute>
       } />
       <Route path="/game" element={
         <PrivateRoute><GameBoard /></PrivateRoute>

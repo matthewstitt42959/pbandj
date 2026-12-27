@@ -73,6 +73,7 @@ const HomePage = () => {
         <section className="homepage__card homepage__card--featured">
           <h2>Jump In</h2>
           <div className="homepage__quick-links">
+            <Link to="/boss" className="btn btn--primary btn--large">Boss Battle</Link>
             {campaign ? (
               <Link to="/game" className="btn btn--primary btn--large">
                 Continue Adventure

@@ -27,6 +27,7 @@ const Navbar = () => {
           {user && (
             <>
               <li><NavLink to="/dashboard" onClick={close}>My Characters</NavLink></li>
+              <li><NavLink to="/boss" onClick={close}>Boss Battle</NavLink></li>
               <li><NavLink to="/game" onClick={close}>Game Board</NavLink></li>
               <li><NavLink to="/campaigns" onClick={close}>Campaigns</NavLink></li>
               {(user.role === 'DM' || user.role === 'SUPER_DM') && (
@@ -66,6 +67,7 @@ const Navbar = () => {
           {user ? (
             <>
               <li><NavLink to="/dashboard" onClick={close}>My Characters</NavLink></li>
+              <li><NavLink to="/boss" onClick={close}>Boss Battle</NavLink></li>
               <li><NavLink to="/game" onClick={close}>Game Board</NavLink></li>
               <li><NavLink to="/campaigns" onClick={close}>Campaigns</NavLink></li>
               {(user.role === 'DM' || user.role === 'SUPER_DM') && (
