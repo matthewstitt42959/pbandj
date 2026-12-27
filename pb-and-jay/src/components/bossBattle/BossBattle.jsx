@@ -164,14 +164,22 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const logRef = useRef(null);
   const following = useRef(true); // false while the player has scrolled up to read back
 
+  const [more, setMore] = useState({ up: false, down: false }); // phones hide scrollbars, so say it in buttons
+
+  const onLogScroll = () => {
+    const box = logRef.current;
+    if (!box) return;
+    following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+    const next = { up: box.scrollTop > 4, down: !following.current };
+    setMore(prev => (prev.up === next.up && prev.down === next.down ? prev : next));
+  };
   useEffect(() => {
     const box = logRef.current;
     if (box && following.current) box.scrollTop = box.scrollHeight;
+    onLogScroll();
   }, [log]);
-  const onLogScroll = () => {
-    const box = logRef.current;
-    following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
-  };
+  const pageUp = () => { const box = logRef.current; box.scrollTop -= box.clientHeight * 0.8; };
+  const toLatest = () => { const box = logRef.current; box.scrollTop = box.scrollHeight; };
 
   const playing = shown < state.events.length;
   const event = state.events[Math.max(0, shown - 1)];
@@ -243,8 +251,16 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
       </div>
 
       <div className="bb-panels">
+        <div className="bb-logwrap">
         <div className="bb-window bb-log" role="log" aria-label="Battle log" tabIndex={0} ref={logRef} onScroll={onLogScroll}>
           {log.map((e, i) => <p key={i} className={`bb-line bb-line--${e.kind}${i === log.length - 1 ? ' bb-line--now' : ''}`}>{e.text}</p>)}
+        </div>
+        {(more.up || more.down) && (
+          <div className="bb-logbar">
+            <button type="button" disabled={!more.up} onClick={pageUp}>▲ Earlier</button>
+            <button type="button" disabled={!more.down} onClick={toLatest}>▼ Latest</button>
+          </div>
+        )}
         </div>
         <div className="bb-window bb-status">
           <strong>{hero.name}</strong>
