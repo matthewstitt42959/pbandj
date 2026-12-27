@@ -6,6 +6,7 @@
 // Flow: createFight() -> takeTurn() until state.status is 'won' or 'lost'. One call plays one
 // player's whole turn, then every monster and companion up to the next player. `beats` is what
 // happened, in order: the server turns each one into a post.
+import { POTIONS, gearOf } from './shop.js';
 import {
   POWERS, WEAPONS, averageDice, availableLoadout, buildHero, cantripDice, rollDice, signed, slotIndex, weaponMod,
 } from './bossBattle.js';
@@ -33,11 +34,12 @@ function heroUnit(character, spellbook, rested) {
   const kit = availableLoadout(spellbook?.length ? { ...character, spellbook } : character);
   const skill = (key, ability) => hero.mods[ability] + ((character.skills?.[key] ?? 0) > 0 ? hero.prof : 0);
   const area = name => /\b(?:each|every|all) (?:creature|target|enem)|creatures (?:in|within)/i.test((spellbook ?? []).find(s => s.name === name)?.description ?? '');
+  const gear = gearOf(character.gear);
   return {
-    ...hero, id: character.id, kind: 'hero', ownerId: character.userId, ai: Boolean(character.isAiCharacter),
+    ...hero, edge: gear.edge, ac: hero.ac + gear.armor, id: character.id, kind: 'hero', ownerId: character.userId, ai: Boolean(character.isAiCharacter),
     hp: rested ? hero.maxHp : Math.min(hero.maxHp, Math.max(0, character.hp ?? hero.maxHp)),
     powerUses: Math.min(99, hero.powerUses), // Infinity doesn't survive being saved
-    weapons: kit.weapons, spells: kit.spells.map(s => ({ ...s, ...(!s.summon && area(s.name) && { area: true }) })),
+    weapons: [...new Set([...kit.weapons, ...gear.weapons])], spells: kit.spells.map(s => ({ ...s, ...(!s.summon && area(s.name) && { area: true }) })),
     escape: Math.max(skill('athletics', 'str'), skill('acrobatics', 'dex')), medicine: skill('medicine', 'wis'),
     heldBy: null, dodging: false, stable: false, dead: false, saved: 0, failed: 0,
   };
@@ -50,15 +52,16 @@ function monsterUnit(key, n, count, called) {
 
 /**
  * `label` lets the story call the monster something else ("Kimerian warlord" for an ogre).
+ * `bag` is how many potions they carry, as { potion: 2 }.
  * `told` means the Dungeon Master has already described it turning up. Without rest, anyone at 0 HP sits it out.
  */
-export function createFight({ characters, spellbook, monster, count = 1, rested = true, label, place, told = false }, rng = Math.random) {
+export function createFight({ characters, spellbook, monster, count = 1, rested = true, label, place, told = false, bag }, rng = Math.random) {
   const def = MONSTERS[monster];
   const name = label || def.name;
   const plural = label ? (/s$/i.test(label) ? label : `${label}s`) : def.plural;
   const heroes = characters.filter(c => rested || (c.hp ?? 1) > 0).slice(0, MAX_PARTY).map(c => heroUnit(c, spellbook, rested));
   const monsters = Array.from({ length: count }, (_, i) => monsterUnit(monster, i + 1, count, name));
-  const state = { status: 'active', monster, name, plural, place: place ?? (def.sea ? 'water' : 'city'), round: 1, turn: -1, order: [], units: {}, beats: [], hurt: 0 };
+  const state = { status: 'active', monster, name, plural, place: place ?? (def.sea ? 'water' : 'city'), round: 1, turn: -1, order: [], units: {}, beats: [], hurt: 0, ...(bag && { bag }) };
   for (const u of [...heroes, ...monsters]) state.units[u.id] = u;
   const pack = roll20(rng) + def.mods.dex; // one roll for all the monsters
   const rolls = [...heroes.map(h => ({ id: h.id, name: h.name, at: roll20(rng) + h.mods.dex, tie: h.mods.dex })), ...monsters.map(m => ({ id: m.id, name: m.name, at: pack, tie: -9 }))];
@@ -77,6 +80,7 @@ export const heroesOf = s => Object.values(s.units).filter(u => u.kind === 'hero
 export const monstersOf = s => Object.values(s.units).filter(u => u.kind === 'monster');
 const alive = s => monstersOf(s).filter(m => m.hp > 0);
 const standing = s => heroesOf(s).filter(h => h.hp > 0);
+const edge = h => h.edge ?? 0; // from the shop
 export const isDown = h => h.hp <= 0 && !h.dead;
 /** Whose turn it is, or null once the fight is over. */
 export const current = s => (s.status === 'active' ? s.units[s.order[s.turn]] : null);
@@ -97,6 +101,8 @@ export function options(s) {
   }
   if (h.heldBy) actions.push({ type: 'escape', name: 'Break free', targets: [] });
   else actions.push({ type: 'defend', name: 'Defend', targets: [] }); // no dodging while something holds you
+  const thirsty = [h, ...others].filter(o => o.hp < o.maxHp).map(o => o.id);
+  for (const [id, p] of Object.entries(POTIONS)) if (s.bag?.[id] > 0 && thirsty.length) actions.push({ type: 'potion', id, name: `${p.name} (${s.bag[id]} left)`, targets: thirsty });
   const inTrouble = others.filter(o => (isDown(o) && !o.stable) || (o.hp > 0 && o.heldBy)).map(o => o.id);
   if (inTrouble.length) actions.push({ type: 'help', name: 'Help a friend', targets: inTrouble });
 
@@ -140,6 +146,7 @@ export function takeTurn(prev, turn, rng = Math.random) {
   if (action.type === 'attack') attack(s, h, WEAPONS[action.id], target, rng);
   else if (action.type === 'spell') cast(s, h, h.spells.find(x => x.name === action.id), target, rng);
   else if (action.type === 'defend') { h.dodging = true; line(s, `${h.name} watches it closely and gets ready to move. Attacks against ${h.name} have disadvantage.`); }
+  else if (action.type === 'potion') { s.bag[action.id] -= 1; heal(s, s.units[target], POTIONS[action.id].dice, target === h.id ? `${h.name} drinks a ${POTIONS[action.id].name}` : `${h.name} gets a ${POTIONS[action.id].name} into ${s.units[target].name}`, rng); }
   else if (action.type === 'escape') breakFree(s, h, h, rng);
   else help(s, h, s.units[target], rng);
   if (turn.bonus && h.power === 'flurry') spendPower(s, h, target, rng);
@@ -267,13 +274,13 @@ function heroAdvantage(h, foe) {
 function swing(s, h, w, foe, rng) {
   const def = MONSTERS[foe.def];
   const mod = weaponMod(h, w);
-  const bonus = mod + h.prof + (h.style === 'archery' && w.ranged ? 2 : 0);
+  const bonus = mod + h.prof + edge(h) + (h.style === 'archery' && w.ranged ? 2 : 0);
   const [adv, dis] = heroAdvantage(h, foe);
   const roll = d20(rng, adv, dis);
   const crit = roll === 20;
   const lead = `${w.name} at ${foe.name}: ${roll}${signed(bonus)} = ${roll + bonus} against AC ${def.ac}`;
   if (roll === 1 || (!crit && roll + bonus < def.ac)) { line(s, dice(`${lead}. Miss.`)); return; }
-  let dmg = rollDice(w.dice, rng, { crit, rerollLow: h.style === 'great-weapon-fighting' && w.twoHanded }) + mod;
+  let dmg = rollDice(w.dice, rng, { crit, rerollLow: h.style === 'great-weapon-fighting' && w.twoHanded }) + mod + edge(h);
   if (h.raging && w.ability === 'str') dmg += h.level >= 16 ? 4 : h.level >= 9 ? 3 : 2;
   if (h.style === 'dueling' && !w.twoHanded) dmg += 2;
   if (h.marked) dmg += rollDice('1d6', rng, { crit });
@@ -287,7 +294,7 @@ function spirits(s, h, targetId, rng) {
   for (const [name, hits] of all) {
     const foe = bestFoe(s, targetId);
     if (!foe) return;
-    const bonus = h.prof + h.mods[h.cast];
+    const bonus = h.prof + h.mods[h.cast] + edge(h);
     const roll = d20(rng, false, foe.inked > 0);
     const crit = roll === 20;
     const lead = `The ${name} at ${foe.name}: ${roll}${signed(bonus)} = ${roll + bonus} against AC ${MONSTERS[foe.def].ac}`;
@@ -303,13 +310,13 @@ function cast(s, h, spell, targetId, rng) {
     line(s, `${h.name} casts ${spell.name}. The seam tears and a ${spell.summon} spirit climbs through.`);
     return;
   }
-  const mod = h.mods[h.cast];
+  const toHit = h.prof + h.mods[h.cast] + edge(h);
   const amount = cantripDice(spell, h.level);
   const mark = crit => (h.marked ? rollDice('1d6', rng, { crit }) : 0);
   for (const foe of spell.area ? alive(s) : [bestFoe(s, targetId)]) {
     const def = MONSTERS[foe.def];
     if (spell.save) {
-      const dc = 8 + h.prof + mod;
+      const dc = 8 + toHit;
       const roll = roll20(rng) + (def.saves?.[spell.save] ?? def.mods[spell.save]);
       const lead = `${spell.name}: ${foe.name} rolls ${roll} against DC ${dc}`;
       const full = rollDice(amount, rng) + (roll < dc ? mark(false) : 0);
@@ -325,8 +332,8 @@ function cast(s, h, spell, targetId, rng) {
         const [adv, dis] = heroAdvantage(h, at);
         const roll = d20(rng, adv || h.surging, dis);
         const crit = roll === 20;
-        const lead = `${spell.name} at ${at.name}: ${roll}${signed(h.prof + mod)} = ${roll + h.prof + mod} against AC ${ac}`;
-        if (roll === 1 || (!crit && roll + h.prof + mod < ac)) line(s, dice(`${lead}. Miss.`));
+        const lead = `${spell.name} at ${at.name}: ${roll}${signed(toHit)} = ${roll + toHit} against AC ${ac}`;
+        if (roll === 1 || (!crit && roll + toHit < ac)) line(s, dice(`${lead}. Miss.`));
         else wound(s, h, at, rollDice(amount, rng, { crit }) + mark(crit), spell.type, lead, crit, rng);
       }
     }
@@ -513,14 +520,14 @@ export function autoTurn(s) {
   const chance = bonusToHit => Math.min(0.95, Math.max(0.05, (21 + bonusToHit - def.ac) / 20)) ** (h.heldBy || foe.inked ? 2 : 1);
   const cut = (type, weapon) => (def.immune?.includes(type) ? 0 : def.resist?.includes(type) || (weapon && def.resistWeapons?.includes(type)) ? 0.5 : def.vulnerable?.includes(type) ? 2 : 1);
   const worth = a => {
-    if (a.type === 'attack') { const w = WEAPONS[a.id]; const mod = weaponMod(h, w); return h.attacks * chance(mod + h.prof) * (averageDice(w.dice) + mod) * cut(w.type, true); }
+    if (a.type === 'attack') { const w = WEAPONS[a.id]; const mod = weaponMod(h, w); return h.attacks * chance(mod + h.prof + edge(h)) * (averageDice(w.dice) + mod + edge(h)) * cut(w.type, true); }
     if (a.type !== 'spell') return 0;
     const spell = h.spells.find(x => x.name === a.id);
     const avg = averageDice(cantripDice(spell, h.level));
     if (spell.summon) return h.called ? 0 : avg * 2;
     const mod = h.mods[h.cast];
-    const fail = Math.min(0.95, Math.max(0.05, (7 + h.prof + mod - (def.saves?.[spell.save] ?? def.mods[spell.save])) / 20));
-    const share = spell.auto ? 1 : spell.save ? fail + (spell.half ? (1 - fail) / 2 : 0) : chance(h.prof + mod);
+    const fail = Math.min(0.95, Math.max(0.05, (7 + h.prof + mod + edge(h) - (def.saves?.[spell.save] ?? def.mods[spell.save])) / 20));
+    const share = spell.auto ? 1 : spell.save ? fail + (spell.half ? (1 - fail) / 2 : 0) : chance(h.prof + mod + edge(h));
     return share * avg * (spell.rays ?? 1) * cut(spell.type) * (spell.area ? foes.length : 1);
   };
   const best = actions.map(a => ({ a, w: worth(a) })).sort((x, y) => y.w - x.w)[0];

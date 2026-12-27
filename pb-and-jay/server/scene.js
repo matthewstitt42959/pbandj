@@ -44,7 +44,7 @@ export function parseScene(text, party = [], able = fitting(party)) {
       fight = { monster, place: placeFor(monster, where), ...(label && findMonster(label) !== monster && { label }) };
     }
     return '';
-  }).replace(/^✨.*$/gm, '').trim(); // only the game itself may say who was healed
+  }).replace(/^(✨|💰|📜).*$/gmu, '').trim(); // only the game itself may say who was healed or paid
   return { narrative, fight, rest: rest && !fight, ...(heal && !fight && { heal }) };
 }
 

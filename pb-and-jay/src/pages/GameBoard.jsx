@@ -15,6 +15,9 @@ import { KOFI_URL } from '../lib/support';
 import { useAuth } from '../context/AuthContext';
 import DmAssist from '../components/DmAssist';
 import { useFight } from '../components/fight/useFight';
+import QuestBar from '../components/stash/QuestBar';
+import Shop from '../components/stash/Shop';
+import { useStash } from '../components/stash/useStash';
 import Sleep from '../components/Sleep';
 import LevelUp from '../components/LevelUp';
 import FightScene from '../components/fight/FightScene';
@@ -142,6 +145,8 @@ const GameBoard = () => {
       .then(chars => loadCampaignCharacters(chars, user.id))
       .catch(() => {});
   }, [campaign?.id, user?.id, fight.fight?.id, fight.fight?.status, rests]);
+  const party = useStash(user && (isAiCampaign || isDm) ? campaign?.id : null, `${fight.fight?.id}:${fight.fight?.status}:${rests}`, () => { refreshPosts(); setRests(n => n + 1); });
+  const [shopOpen, setShopOpen] = useState(false);
   const [fightOpen, setFightOpen] = useState(false);
   const [aim, setAim] = useState(null);
   const [reading, setReading] = useState(false); // phones: the log takes over the battle screen
@@ -157,7 +162,7 @@ const GameBoard = () => {
   // For AI mode: only require the current viewer's character to have posted
   // (a battle that just ended counts: the DM can carry on straight from it)
   const afterFight = Boolean(fight.fight) && !fighting && posts.length > 0 && posts.at(-1).timestamp <= new Date(fight.fight.turnAt).getTime() + 500;
-  const slept = /✨ Rested/.test(posts.at(-1)?.content ?? '') && !fighting; // the morning can start without a post
+  const slept = /✨ Rested|^📜/u.test(posts.at(-1)?.content ?? '') && !fighting; // a new morning, or quest news: the story can go on without a post
   const allHumansPosted = !myCharacter || afterFight || slept || roundPosters.includes(myCharacter.name);
   const playRound = async () => {
     const next = await runAiRound();
@@ -379,9 +384,10 @@ const GameBoard = () => {
           )}
           <EncounterLog follow={fighting} posts={posts} isLoading={isLoadingDM} postsReady={postsReady} postsFetchError={postsFetchError} isDm={isDm} onEdit={editPost} onDelete={deletePost} />
 
+          {shopOpen && party.stash && !fighting && <Shop {...party} me={myCharacter?.dbId} onClose={() => { setShopOpen(false); party.clearError(); }} />}
           {fight.may.start && !fighting && (fightOpen
             ? <FightStart campaignId={campaign.id} busy={fight.busy} error={fight.error} send={fight.send} onClose={() => setFightOpen(false)} />
-            : <div className="fight-bar"><button type="button" className="btn btn--ghost" onClick={() => setFightOpen(true)}>⚔ Start a fight</button>{(isAiCampaign || isDm) && <Sleep key={campaign.id} campaignId={campaign.id} disabled={isLoadingDM} onDone={() => { refreshPosts(); setRests(n => n + 1); }} />}</div>
+            : <div className="fight-bar"><button type="button" className="btn btn--ghost" aria-label="Start a fight" onClick={() => setFightOpen(true)}>⚔ Fight</button>{(isAiCampaign || isDm) && <Sleep key={campaign.id} campaignId={campaign.id} disabled={isLoadingDM} onDone={() => { refreshPosts(); setRests(n => n + 1); }} />}{party.stash && <button type="button" className="btn btn--ghost" disabled={isLoadingDM} onClick={() => { party.clearError(); setShopOpen(true); }}>🛒 Shop</button>}</div>
           )}
 
           {narrates && myCharacter && !myTurn && (
@@ -495,6 +501,7 @@ const GameBoard = () => {
               the bottom of the viewport (see .composer-dock) instead of relying on the post
               list scrolling out of the way to reveal them. */}
           <div className="composer-dock" hidden={fightOpen && !fighting}>
+            {party.stash && !fighting && !fightOpen && <QuestBar key={campaign.id} {...party} error={shopOpen ? '' : party.error} disabled={isLoadingDM} />}
             {fighting && (
               <button type="button" className={`btn btn--ghost btn--xs fight-read${reading ? ' fight-read--on' : ''}`} onClick={() => setReading(r => !r)}>
                 {reading ? 'Back to the fight' : 'Read log'}
@@ -567,7 +574,7 @@ const GameBoard = () => {
 
           <div className="tab-content">
             {activeTab === 'stats' && <StatsTab character={activeCharacter} onRollResult={handleDiceRoll} />}
-            {activeTab === 'inventory' && <InventoryTab character={activeCharacter} />}
+            {activeTab === 'inventory' && <InventoryTab character={activeCharacter} stash={party.stash} />}
             {activeTab === 'spells' && <SpellsTab character={activeCharacter} />}
             {activeTab === 'conditions' && <ConditionsTab character={activeCharacter} />}
             {activeTab === 'world' && <SiteOpediaPanel facts={worldFacts} />}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { WEAPONS } from '../../data/bossBattle';
 import { autoTurn, current, options } from '../../data/fight';
+import { POTIONS } from '../../data/shop';
 import { MONSTERS } from '../../data/monsters';
 
 const key = a => `${a.type}:${a.id ?? ''}`;
@@ -38,13 +39,15 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
   const name = id => { const u = state.units[id]; const n = u.kind === 'monster' && u.name.match(/^(.*) (\d+)$/); if (n) return `#${n[2]} (${u.hp}/${u.maxHp} HP)`; return `${u.id === h.id ? 'Yourself' : u.name} (${u.hp}/${u.maxHp})`; };
   const spell = action.type === 'spell' ? h.spells.find(s => s.name === action.id) : null;
   const about = {
-    attack: () => { const w = WEAPONS[action.id]; return `${w.dice} ${w.type}${h.attacks > 1 ? `, ${h.attacks} attacks` : ''}`; },
+    attack: () => { const w = WEAPONS[action.id]; return `${w.dice}${h.edge ? `+${h.edge}` : ''} ${w.type}${h.attacks > 1 ? `, ${h.attacks} attacks` : ''}`; },
     spell: () => (spell.summon ? 'Calls a spirit that attacks every turn.' : `${spell.dice} ${spell.type}${spell.rays > 1 ? `, ${spell.rays} times` : ''}${spell.area ? ', hits every monster' : ''}${spell.level ? `, uses a level ${spell.level} slot` : ''}`),
     defend: () => 'Attacks against you have disadvantage until your next turn.',
     escape: () => 'Fight the grip. You can attack instead, but with disadvantage.',
+    potion: () => POTIONS[action.id].text,
     help: () => 'Stop a friend from dying, or tear them out of its grip.',
   }[action.type]();
-  const wanted = [action.type === 'help' ? friend : target, best.action.target];
+  const forFriend = ['help', 'potion'].includes(action.type);
+  const wanted = [forFriend ? friend : target, best.action.target];
   const weakest = [...action.targets].sort((a, b) => state.units[a].hp - state.units[b].hp)[0];
   const aimed = wanted.find(id => action.targets.includes(id)) ?? weakest;
   const def = MONSTERS[state.monster];
@@ -71,7 +74,7 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
         </label>
         {action.targets.length > 1 && (
           <label>To
-            <select value={aimed} onChange={e => (action.type === 'help' ? setFriend(e.target.value) : onAim(e.target.value))}>
+            <select value={aimed} onChange={e => (forFriend ? setFriend(e.target.value) : onAim(e.target.value))}>
               {action.targets.map(id => <option key={id} value={id}>{name(id)}</option>)}
             </select>
           </label>

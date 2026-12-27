@@ -1,0 +1,26 @@
+.quest-bar { margin-bottom: 0.4rem; font-size: 0.88rem; color: #c9cde0; }
+.quest-bar__row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.quest-bar .btn { min-height: 38px; }
+.quest-bar__gold { flex: none; color: #c9cde0; }
+.quest-bar__gold b { color: #ffc857; }
+.quest-bar__title { display: flex; align-items: center; gap: 0.35rem; min-width: 0; min-height: 38px; padding: 0 0.2rem; background: none; border: none; color: #e8e6f0; font: inherit; cursor: pointer; }
+.quest-bar__title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quest-bar__title b { color: #ffc857; }
+.quest-bar__title i { font-style: normal; font-size: 0.7rem; color: #78c0e0; }
+.quest-bar__card { margin-top: 0.3rem; padding: 0.7rem; border: 1px solid rgba(255, 200, 87, 0.35); border-radius: 8px; line-height: 1.45; }
+.quest-bar__title:hover, .quest-bar__title:focus { background: none; }
+.quest-bar__card p { margin: 0 0 0.5rem; }
+
+.shop h5 { margin: 0.9rem 0 0.2rem; font-size: 0.85rem; color: #ffc857; }
+.shop h5:first-child { margin-top: 0; }
+.shop select { max-width: 100%; min-height: 42px; margin-left: 0.3rem; padding: 0 0.5rem; font: inherit; font-size: 16px; color: #e8e6f0; background: #1a1a28; border: 1px solid rgba(120, 192, 224, 0.3); border-radius: 6px; }
+.shop ul { list-style: none; margin: 0; padding: 0; }
+.shop li { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.55rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.shop li em { font-style: normal; white-space: nowrap; font-size: 0.8rem; color: #78c0e0; }
+.shop li small { display: block; margin-top: 0.15rem; font-size: 0.82rem; line-height: 1.4; color: #9aa0b8; }
+.shop li .btn { flex: none; min-width: 84px; min-height: 44px; }
+.shop__owned { flex: none; font-size: 0.82rem; color: #6fcf7c; }
+.shop__foot { padding: 0.6rem 1.2rem 1rem; }
+.shop__foot .btn { width: 100%; min-height: 46px; }
+.shop .shop__foot p { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.shop__foot [role='status'] { color: #6fcf7c; }

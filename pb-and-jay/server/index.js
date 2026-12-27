@@ -12,6 +12,7 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
+import { equip, readStash, stashForDM, stashRoutes } from './stash.js';
 import { healedLine, levelUpParty, sleepParty } from './party.js';
 import { fightForDM, fightRoutes, healParty, partyFor, readSpells, restParty } from './fights.js';
 import { beatable, parseScene, sceneRules, tooHurt } from './scene.js';
@@ -235,9 +236,10 @@ app.post('/api/dm/respond', requireAiAuth, requireAuth, requireAiQuota(prisma), 
   try {
     const wikiEntries = await prisma.wikiEntry.findMany({ orderBy: [{ category: 'asc' }, { title: 'asc' }] });
     const [fight, party] = await Promise.all([fightForDM(prisma, campaign?.id), partyFor(prisma, campaign?.id, req.authUser)]);
-    const able = party.length && !tooHurt(party) ? beatable(party, readSpells(wikiEntries.filter(e => e.category === 'Spells'))) : [];
+    const stash = party.length ? await readStash(prisma, campaign.id) : null;
+    const able = party.length && !tooHurt(party) ? beatable(equip(party, stash), readSpells(wikiEntries.filter(e => e.category === 'Spells'))) : [];
     const { raw } = await provider.generateDMResponse({
-      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight, sceneRules: party.length ? sceneRules(party, able) : '' }),
+      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight, sceneRules: party.length ? `${stashForDM(stash)}\n\n${sceneRules(party, able)}` : '' }),
       userPrompt: buildUserPrompt(posts) + (party.length ? ' The last line must be the [SCENE: ...] line.' : ''),
     });
 
@@ -1729,6 +1731,10 @@ app.delete('/api/wiki/:id', requireAuth, requireDM, async (req, res) => {
 // --- Spells (stored as WikiEntry with category "Spells") ---
 app.use('/api/bosses', requireAuth, bossRoutes(prisma));
 app.use('/api/campaigns/:id/fight', requireAuth, fightRoutes(prisma));
+app.use('/api/campaigns/:id/stash', requireAuth, stashRoutes(prisma, async prompt => {
+  const provider = getProvider();
+  return provider.isConfigured() ? (await provider.generateDMResponse(prompt)).raw : '';
+}, requireAiQuota(prisma)));
 
 app.get('/api/spells', requireAuth, async (req, res) => {
   const entries = await prisma.wikiEntry.findMany({

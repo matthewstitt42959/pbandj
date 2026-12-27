@@ -53,6 +53,16 @@ export const TABLES = [
   )`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "Fight_activeKey_key" ON "Fight"("activeKey")',
   'CREATE INDEX IF NOT EXISTS "Fight_campaignId_createdAt_idx" ON "Fight"("campaignId", "createdAt")',
+  `CREATE TABLE IF NOT EXISTS "Stash" (
+    "campaignId" TEXT NOT NULL,
+    "gold" INTEGER NOT NULL DEFAULT 0,
+    "items" JSONB NOT NULL DEFAULT '{}',
+    "gear" JSONB NOT NULL DEFAULT '{}',
+    "quest" JSONB,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    CONSTRAINT "Stash_pkey" PRIMARY KEY ("campaignId"),
+    CONSTRAINT "Stash_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
 ];
 
 /** Never throws: the rest of the app works without these tables. */

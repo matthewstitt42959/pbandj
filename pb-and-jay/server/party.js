@@ -1,6 +1,7 @@
 // Things that happen to a whole campaign's party at once, at the tap of a button: leveling up and a
 // night's sleep. Only this campaign's characters, and never in the middle of a fight.
 import { levelUpDbChar } from '../src/utils/characterUtils.js';
+import { open } from './campaign.js';
 import { restParty } from './fights.js';
 
 const NIGHTS = [
@@ -8,17 +9,6 @@ const NIGHTS = [
   'No fire, no talking, boots on. Somewhere in the dark the breathing slows down, one after another. Then there is light under the door, and it is only the sun.',
   'It is not a good place to sleep. They sleep anyway, all night, like people who have earned it. Morning comes up grey and quiet.',
 ];
-
-/** The campaign with its party, or { status, error } if this person can't do that now. */
-async function open(prisma, campaignId, user) {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, include: { characters: { where: { isRetired: false }, orderBy: { createdAt: 'asc' } } } });
-  if (!campaign) return { status: 404, error: 'Campaign not found' };
-  const runs = user.role === 'SUPER_DM' || [campaign.createdById, campaign.dmId].includes(user.id);
-  if (!runs) return { status: 403, error: 'Only whoever runs this campaign can do that.' };
-  if (await prisma.fight.findUnique({ where: { activeKey: campaignId } })) return { status: 409, error: 'Finish the fight first.' };
-  if (!campaign.characters.length) return { status: 400, error: 'Nobody is in this campaign yet.' };
-  return { characters: campaign.characters };
-}
 
 /** Returns { party: [{ id, name, from, level, hp, maxHp }] }, or { status, error }. The dead gain the level but stay dead. */
 export async function levelUpParty(prisma, campaignId, user) {

@@ -132,6 +132,8 @@ A party against real D&D monsters, played on the Game Board. Paths are inside `p
 - `src/data/fight.js`: the rules, as pure functions. The server runs the real fight; the browser uses the same code for the list of moves and the odds. Heroes, weapons and spells come from `bossBattle.js`.
 - `server/fights.js`: `/api/campaigns/:id/fight`. Rolls the dice, checks whose turn it is, saves the fight (`Fight` table), writes each turn as a `CampaignPost` and updates `Character.hp`. `activeKey` allows one fight per campaign; `version` makes a double tap count once.
 - The AI Dungeon Master is told the true result through `fightForDM` until it has written the aftermath, so it can't invent another one.
+- `server/stash.js` + `src/data/shop.js`: the party's gold, potions, gear and quest (`Stash` table, `/api/campaigns/:id/stash`). Winning a fight pays and counts toward the quest. The AI only writes a quest's words; the game keeps score. `version` stops two taps from both spending.
+- `server/party.js`: leveling up and sleeping for one campaign's whole party.
 - The story starts fights too. The AI Dungeon Master ends every reply with a `[SCENE: story|rest|heal|fight ...]` line (`server/scene.js`): it is cut from the text, `rest` and `heal` really raise HP (the server adds a ✨ line saying who), and `fight` makes the Game Board open the battle. The server picks monsters and numbers the party should beat about 80% of the time, and starts no story fight while the party is nearly dead (`tooHurt`).
 
 ## Solo campaigns

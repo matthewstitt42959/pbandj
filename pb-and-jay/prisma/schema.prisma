@@ -103,6 +103,7 @@ model Campaign {
   characters   Character[]
   joinRequests CampaignJoinRequest[]
   fights       Fight[]
+  stash        Stash?
 }
 
 model CampaignJoinRequest {
@@ -158,6 +159,16 @@ model Fight {
   createdAt   DateTime @default(now())
 
   @@index([campaignId, createdAt])
+}
+
+model Stash {
+  campaignId String   @id
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  gold       Int      @default(0)
+  items      Json     @default("{}") // potions: { potion: 2 }
+  gear       Json     @default("{}") // by character id: { edge: 1, armor: 0, weapons: ["mace"] }
+  quest      Json? // { title, text, goal, need, have, reward }
+  version    Int      @default(1) // goes up with every change, so two taps can't both count
 }
 
 model Setting {

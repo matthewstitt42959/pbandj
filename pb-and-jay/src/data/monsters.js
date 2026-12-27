@@ -10,7 +10,7 @@ export const MONSTERS = {
 /** Backdrops, by the picture each one uses. */
 export const PLACES = { forest: 'forest', city: 'city', factory: 'factory', swamp: 'swamp', canyon: 'canyon', underground: 'crypt', water: 'ocean' };
 
-const XP = { '1/8': 25, '1/4': 50, '1/2': 100, 1: 200, 2: 450, 3: 700, 5: 1800, 7: 2900, 8: 3900, 9: 5000, 10: 5900, 17: 18000 };
+export const XP = { '1/8': 25, '1/4': 50, '1/2': 100, 1: 200, 2: 450, 3: 700, 5: 1800, 7: 2900, 8: 3900, 9: 5000, 10: 5900, 17: 18000 };
 const DEADLY = [0, 100, 200, 400, 500, 1100, 1400, 1700, 2100, 2400, 2800, 3600, 4500, 5100, 5700, 6400, 7200, 8800, 9500, 10900, 12700];
 
 /** True for something too small to trouble this party. */

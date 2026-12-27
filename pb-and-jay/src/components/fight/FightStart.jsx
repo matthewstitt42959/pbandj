@@ -21,8 +21,8 @@ export default function FightStart({ campaignId, busy, error, send, onClose }) {
   const [odds, setOdds] = useState({});
 
   useEffect(() => {
-    Promise.all([authFetch(`/api/campaigns/${campaignId}/characters`), authFetch('/api/spells')])
-      .then(([characters, spellbook]) => setParty({ characters, spellbook }), () => setFailed(true));
+    Promise.all([authFetch(`/api/campaigns/${campaignId}/characters`), authFetch('/api/spells'), authFetch(`/api/campaigns/${campaignId}/stash`).catch(() => null)])
+      .then(([characters, spellbook, stash]) => setParty({ characters: characters.map(c => ({ ...c, gear: stash?.party.find(p => p.id === c.id)?.gear })), spellbook }), () => setFailed(true));
   }, [campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One monster at a time, so the page never freezes on a slow phone.

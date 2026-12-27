@@ -20,7 +20,7 @@ export default function Sleep({ campaignId, disabled, onDone }) {
   };
   return (
     <>
-      <button type="button" className="btn btn--ghost" disabled={busy || disabled} onClick={go}>{busy ? 'Sleeping…' : '🌙 Sleep for the night'}</button>
+      <button type="button" className="btn btn--ghost" aria-label="Sleep for the night" disabled={busy || disabled} onClick={go}>{busy ? 'Sleeping…' : '🌙 Sleep'}</button>
       {error && <p className="fight-error" role="alert">{error}</p>}
     </>
   );

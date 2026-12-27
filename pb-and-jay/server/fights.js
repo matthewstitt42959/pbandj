@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { MAX_PARTY, autoTurn, createFight, current, describeFight, fairCount, hpAfter, monstersOf, takeTurn } from '../src/data/fight.js';
 import { MONSTERS } from '../src/data/monsters.js';
 import { placeFor } from './scene.js';
+import { QUEST_MARK, equip, readStash, settle } from './stash.js';
 
 const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 const WORDS_MAX = 1500;
@@ -36,7 +37,7 @@ export async function fightForDM(prisma, campaignId) {
   if (!fight) return null;
   if (fight.status !== 'active') {
     // The fight's own posts are saved within a moment of its last turn. Any DM post after that has dealt with it.
-    const since = await prisma.campaignPost.findFirst({ where: { campaignId, type: 'dm', createdAt: { gt: new Date(new Date(fight.turnAt).getTime() + 2000) } } });
+    const since = await prisma.campaignPost.findFirst({ where: { campaignId, type: 'dm', createdAt: { gt: new Date(new Date(fight.turnAt).getTime() + 2000) }, NOT: { content: { startsWith: QUEST_MARK } } } });
     if (since) return null;
   }
   return describeFight({ ...fight.state, status: fight.status });
@@ -103,7 +104,8 @@ export function fightRoutes(prisma) {
   };
 
   /** Everything a turn changes, saved together or not at all. */
-  const save = async (tx, campaignId, state, userId) => {
+  const save = async (tx, campaignId, state, userId, stash) => {
+    if (stash) await tx.stash.update({ where: { campaignId }, data: stash });
     const at = Date.now();
     await tx.campaignPost.createMany({ data: postsFrom(state, userId).map((p, i) => ({ ...p, campaignId, createdAt: new Date(at + i) })) }); // 1 ms apart keeps them in order
     for (const { id, hp } of hpAfter(state)) await tx.character.updateMany({ where: { id, campaignId }, data: { hp } });
@@ -125,14 +127,16 @@ export function fightRoutes(prisma) {
     if (rested !== true && !campaign.characters.some(c => c.hp > 0)) return res.status(400).json({ error: 'Everyone is down. Let the party rest first.' });
     const spellbook = await prisma.wikiEntry.findMany({ where: { category: 'Spells' } }).then(readSpells);
     const label = typeof req.body.label === 'string' ? req.body.label.replace(/[^\p{L}\p{N} '’-]/gu, '').trim().slice(0, 40) : '';
-    const setup = { characters: campaign.characters, spellbook, monster, rested: rested === true };
+    const stash = await readStash(prisma, campaign.id);
+    const setup = { characters: equip(campaign.characters, stash), spellbook, monster, rested: rested === true };
     const count = fair ? fairCount(setup, rng) : asked;
-    const state = createFight({ ...setup, count, label, place: placeFor(monster, place), told: told === true }, rng);
+    const state = createFight({ ...setup, count, label, place: placeFor(monster, place), told: told === true, bag: stash ? { ...stash.items } : undefined }, rng);
+    const books = settle(stash, state, rng);
     try {
       const fight = await prisma.$transaction(async tx => {
         // activeKey is unique, so a campaign can only have one fight going.
         const made = await tx.fight.create({ data: { campaignId: campaign.id, activeKey: over(state) ? null : campaign.id, startedById: req.authUser.id, status: state.status, state, turnAt: new Date() } });
-        await save(tx, campaign.id, state, req.authUser.id);
+        await save(tx, campaign.id, state, req.authUser.id, books);
         return made;
       });
       res.status(201).json(view(fight, req.authUser, may));
@@ -150,12 +154,13 @@ export function fightRoutes(prisma) {
     if (!allowed(seen.may)) return res.status(403).json({ error: 'It is not your turn.' });
     const { error, ...state } = takeTurn(fight.state, pickTurn(fight.state, req.body), rng);
     if (error) return res.status(400).json({ error });
+    const books = settle(await readStash(prisma, campaign.id), state, rng);
     const saved = await prisma.$transaction(async tx => {
       const data = { state, status: state.status, version: fight.version + 1, activeKey: over(state) ? null : campaign.id, turnAt: new Date() };
       // The version check makes a double tap, or two people at once, count only once.
       const { count } = await tx.fight.updateMany({ where: { id: fight.id, version: fight.version, status: 'active' }, data });
       if (!count) return null;
-      await save(tx, campaign.id, state, req.authUser.id);
+      await save(tx, campaign.id, state, req.authUser.id, books);
       return { ...fight, ...data };
     });
     if (!saved) return res.status(409).json({ error: 'Someone else just took a turn. Have a look and try again.' });
