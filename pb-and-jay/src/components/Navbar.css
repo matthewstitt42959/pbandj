@@ -33,6 +33,12 @@
   text-decoration: none;
 }
 
+/* Home sits in the full menu on wide screens, so it only needs its own link once that folds away */
+.nav-home-link {
+  display: none;
+  color: #78c0e0;
+}
+
 /* ── Logo ── */
 
 .nav-title {
@@ -197,11 +203,47 @@
     display: block;
   }
 
+  .nav-home-link {
+    display: block;
+  }
+
   .nav-links:not(.nav-links--mobile) {
     display: none;
   }
 
   .nav-auth__username {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .nav-bar {
+    padding: 0 0.75rem;
+  }
+
+  .nav-inner {
+    gap: 0.25rem;
+  }
+
+  .nav-inner > .nav-hub-link {
+    font-size: 0.85rem;
+    padding: 0.7rem 0.5rem;
+  }
+
+  .nav-title {
+    margin: 0 auto;
+  }
+
+  .nav-auth {
+    margin-left: 0;
+  }
+
+  .hamburger {
+    padding: 0.5rem 0.6rem;
+  }
+
+  /* Still in the menu */
+  .nav-auth__btn--signout {
     display: none;
   }
 }

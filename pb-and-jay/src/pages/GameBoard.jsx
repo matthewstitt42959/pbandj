@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import StatsTab from '../components/Tabs/StatsTab';
@@ -34,6 +34,22 @@ const TABS = [
 
 // DM combat tracking: HP is visible to everyone, but only a DM can push a change —
 // players still edit their own HP from their Character Sheet as before.
+/** The scene, cut to two lines on phones so the story below it stays in view. */
+function SceneIntro({ text }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <>
+      <p className={`gameboard-header__scene${open ? '' : ' gameboard-header__scene--short'}`}>{text}</p>
+      {text.length > 90 && (
+        <button type="button" className="gameboard-header__more" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          {open ? 'Show less' : 'Read more'}
+        </button>
+      )}
+    </>
+  );
+}
+
 function PartyMemberHp({ char, isDm, onApplyDelta }) {
   const [delta, setDelta] = useState('');
   const [applying, setApplying] = useState(false);
@@ -141,6 +157,12 @@ const GameBoard = () => {
     if (next?.fight) await fight.send('', { ...next.fight, rested: false, told: true });
     if (next?.rested) setRests(n => n + 1);
   };
+  // On phones, open at the latest post like a chat; the campaign's title is a short scroll up.
+  const logRef = useRef(null);
+  const hasPosts = postsReady && posts.length > 0;
+  useEffect(() => {
+    if (hasPosts && window.matchMedia('(max-width: 768px)').matches) logRef.current?.scrollIntoView();
+  }, [campaign?.id, hasPosts]);
   const [activeTab, setActiveTab] = useState('stats');
   // Characters may not be loaded on first render, so always start as 'character' and
   // flip to 'dm' only for DMs that truly have no character after the fetch resolves.
@@ -151,7 +173,7 @@ const GameBoard = () => {
     if (postAsManual) return;
     if (isDm && !myCharacter) setPostAs('dm');
     else if (myCharacter) setPostAs('character');
-  }, [myCharacter?.id, isDm]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [myCharacter?.dbId, isDm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSetPostAs = (mode) => {
     setPostAsManual(true);
@@ -243,7 +265,7 @@ const GameBoard = () => {
       <header className="gameboard-header">
         <div>
           <h1 className="gameboard-header__title">{campaign.name}</h1>
-          <p className="gameboard-header__scene">{campaign.currentScene}</p>
+          <SceneIntro text={campaign.currentScene} />
         </div>
         <div className="gameboard-header__controls">
           {isAiCampaign && isDm && (
@@ -297,7 +319,7 @@ const GameBoard = () => {
           AI paused — DM is narrating this round directly.
         </p>
       )}
-      {isAiCampaign && playMode === 'ai' && (
+      {isAiCampaign && playMode === 'ai' && posts.length === 0 && (
         <p className="gameboard-banner gameboard-banner--ai">
           AI-assisted — post your action, then click <strong>Get DM Response</strong> when the party is ready.
         </p>
@@ -366,7 +388,7 @@ const GameBoard = () => {
           <DiceRoller onRollResult={handleDiceRoll} />
         </aside>
 
-        <section className={`encounter-log${mobileTab !== 'log' ? ' mobile-hidden' : ''}`}>
+        <section ref={logRef} className={`encounter-log${mobileTab !== 'log' ? ' mobile-hidden' : ''}`}>
           <h3>Encounter Log</h3>
           {fight.fight && (fighting || (hiddenFight !== fight.fight.id && Date.now() - new Date(fight.fight.turnAt).getTime() < FIGHT_SHOWN_FOR)) && (
             <>

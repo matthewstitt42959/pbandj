@@ -16,6 +16,7 @@ const Navbar = () => {
     <nav className="nav-bar">
       <div className="nav-inner">
         <a href={GAMES_HUB_URL} className="nav-hub-link" onClick={close}>&larr; Hub</a>
+        <NavLink to="/pbj" end className="nav-hub-link nav-home-link" onClick={close}>Home</NavLink>
         <NavLink to="/pbj" className="nav-title" onClick={close}>
           <img src="/bluejay-logo.svg" alt="" className="nav-logo" aria-hidden="true" />
           PB & Jay
@@ -45,7 +46,7 @@ const Navbar = () => {
           {user ? (
             <>
               <span className="nav-auth__username">@{user.username}</span>
-              <button className="nav-auth__btn" onClick={handleSignOut}>Sign out</button>
+              <button className="nav-auth__btn nav-auth__btn--signout" onClick={handleSignOut}>Sign out</button>
             </>
           ) : (
             <NavLink to="/login" className="nav-auth__btn nav-auth__btn--signin" onClick={close}>
