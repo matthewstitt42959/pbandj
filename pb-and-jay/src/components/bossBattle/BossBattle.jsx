@@ -87,11 +87,13 @@ function Equip({ character, record, onStart, onSwap }) {
       spells: keep('spells', options.spells.map(s => s.name)),
     };
   });
-  const toggle = (group, id) => setPicked(prev => {
-    const has = prev[group].includes(id);
-    if (!has && prev[group].length >= LOADOUT[group]) return prev;
-    return { ...prev, [group]: has ? prev[group].filter(x => x !== id) : [...prev[group], id] };
-  });
+  // Picking one more than you can carry swaps out the one you picked longest ago.
+  const toggle = (group, id) => setPicked(prev => ({
+    ...prev,
+    [group]: prev[group].includes(id) ? prev[group].filter(x => x !== id) : [...prev[group], id].slice(-LOADOUT[group]),
+  }));
+  const topRef = useRef(null);
+  useEffect(() => { topRef.current?.scrollIntoView?.({ block: 'start' }); }, []); // coming from the bottom of the defeat screen
   const needed = group => Math.min(LOADOUT[group], options[group].length);
   const ready = ['weapons', 'items', 'spells'].every(g => picked[g].length === needed(g));
 
@@ -100,9 +102,8 @@ function Equip({ character, record, onStart, onSwap }) {
       <legend>{title} <span>{picked[key].length}/{needed(key)}</span></legend>
       {entries.map(e => {
         const on = picked[key].includes(e.id);
-        const full = !on && picked[key].length >= needed(key);
         return (
-          <button key={e.id} type="button" className="bb-option" aria-pressed={on} disabled={full} onClick={() => toggle(key, e.id)}>
+          <button key={e.id} type="button" className="bb-option" aria-pressed={on} onClick={() => toggle(key, e.id)}>
             <span className="bb-option__name">{e.name}</span>
             <span className="bb-option__text">{e.text}</span>
           </button>
@@ -112,11 +113,11 @@ function Equip({ character, record, onStart, onSwap }) {
   );
 
   return (
-    <div className="bb">
+    <div className="bb" ref={topRef}>
       <h1 className="bb-title">{CONDUCTOR.name}</h1>
       <p className="bb-lede">{CONDUCTOR.intro}</p>
       <p className="bb-lede bb-lede--dim">
-        {character.name} can carry two weapons and two items. No running. Nothing that happens here changes your saved character.
+        {character.name} can carry two weapons and two items. Tap another one to swap it in. No running. Nothing that happens here changes your saved character.
       </p>
       <div className="bb-equip">
         {group('weapons', 'Weapons', options.weapons.map(id => ({ id, name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}` })))}

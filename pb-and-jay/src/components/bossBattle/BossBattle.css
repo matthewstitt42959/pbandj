@@ -2,6 +2,7 @@
   max-width: 890px; margin: 0 auto; padding: 0.75rem 0.75rem 2rem; background: #05060d; border-radius: 10px; box-sizing: border-box; color: #f4f5ff; text-align: left;
   font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.4;
 }
+.bb { scroll-margin-top: 5rem; } /* clear the site navbar */
 .bb button { font: inherit; color: inherit; cursor: pointer; }
 .bb button:focus-visible { outline: 3px solid #ffd866; outline-offset: 1px; }
 .bb button:disabled { cursor: default; }
@@ -35,7 +36,6 @@
 .bb-option__text { font-size: 0.8rem; color: #c9cff2; }
 .bb-option[aria-pressed='true'] { background: #0b1258; border-color: #ffd866; }
 .bb-option[aria-pressed='true'] .bb-option__name { color: #ffd866; }
-.bb-option:disabled { opacity: 0.5; }
 .bb-journal { margin-top: 1rem; }
 .bb-journal h2 { font-size: 1rem; margin: 0 0 0.3rem; color: #ffd866; }
 .bb-journal p { margin: 0 0 0.4rem; }
