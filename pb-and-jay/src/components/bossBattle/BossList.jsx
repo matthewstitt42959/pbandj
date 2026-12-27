@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CONDUCTOR } from '../../data/bossBattle';
+import { STORY } from '../../data/bossStory';
 import { ART, Boss } from './art';
 
 function Stage({ look, scene, name }) {
@@ -11,8 +12,8 @@ function Stage({ look, scene, name }) {
   );
 }
 
-/** The first screen: the Conductor, your own bosses, and the ones other players share. */
-export default function BossList({ bosses, error, onFight, onMake, onEdit, onDelete }) {
+/** The first screen: the story ride, your own bosses, and the ones other players share. */
+export default function BossList({ bosses, error, onFight, onStory, onMake, onEdit, onDelete }) {
   const mine = bosses?.filter(b => b.mine) ?? [];
   const others = bosses?.filter(b => !b.mine) ?? [];
   return (
@@ -21,9 +22,9 @@ export default function BossList({ bosses, error, onFight, onMake, onEdit, onDel
       <div className="bb-list">
         <article className="bb-window bb-card">
           <Stage scene={CONDUCTOR.scene} name={CONDUCTOR.name} />
-          <p className="bb-card__name">{CONDUCTOR.name}</p>
-          <p className="bb-dim">{CONDUCTOR.intro}</p>
-          <div className="bb-row"><button type="button" className="bb-button bb-button--go" onClick={() => onFight(null)}>Fight</button></div>
+          <p className="bb-card__name">{STORY.title}</p>
+          <p className="bb-dim">A story in seven bosses. The train took your whole town. Go and get them back.</p>
+          <div className="bb-row"><button type="button" className="bb-button bb-button--go" onClick={onStory}>Board the train</button></div>
         </article>
         <article className="bb-window bb-card">
           <p className="bb-card__name">Make your own</p>

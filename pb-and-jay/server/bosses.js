@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { LIMITS, cleanRecipe } from './bossRecipe.js';
+import { ENDINGS, LIMITS, STORY_STOPS, cleanRecipe } from './bossRecipe.js';
 
-/** Player-made bosses: make, change, share, fight. Mounted at /api/bosses behind requireAuth. */
+/** Player-made bosses (make, change, share, fight) and each character's story ride. Mounted at /api/bosses behind requireAuth. */
 export function bossRoutes(prisma) {
   const router = Router();
   const withAuthor = { createdBy: { select: { displayName: true, username: true } } };
@@ -65,6 +65,26 @@ export function bossRoutes(prisma) {
     const boss = await prisma.boss.findFirst({ where: { id: req.params.id, isShared: true, NOT: { createdById: req.authUser.id } } });
     if (boss) await prisma.boss.update({ where: { id: boss.id }, data: { fights: { increment: 1 }, ...(req.body?.bossWon === true && { kills: { increment: 1 } }) } });
     res.json({ ok: true });
+  }));
+
+  // The story ride, one per character. The browser reports the whole ride every time, so a report
+  // that never arrived is made good by the next one. Progress only ever goes forward.
+  router.get('/story', route(async (req, res) => {
+    const rides = await prisma.bossRide.findMany({ where: { character: { userId: req.authUser.id } } });
+    res.json(Object.fromEntries(rides.map(({ characterId, cleared, losses, ending }) => [characterId, { cleared, losses, ending }])));
+  }));
+
+  router.put('/story/:characterId', route(async (req, res) => {
+    const { cleared, losses, ending = null } = req.body ?? {};
+    const count = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
+    if (!count(cleared, STORY_STOPS) || !count(losses, 1e6) || (ending !== null && !ENDINGS.includes(ending))) return res.status(400).json({ error: 'That ride could not be read.' });
+    const character = await prisma.character.findFirst({ where: { id: req.params.characterId, userId: req.authUser.id } });
+    if (!character) return res.status(404).json({ error: 'Character not found' });
+    const old = await prisma.bossRide.findUnique({ where: { characterId: character.id } });
+    const data = { cleared: Math.max(cleared, old?.cleared ?? 0), losses: Math.max(losses, old?.losses ?? 0) };
+    data.ending = data.cleared === STORY_STOPS ? ending : null;
+    await prisma.bossRide.upsert({ where: { characterId: character.id }, create: { characterId: character.id, ...data }, update: data });
+    res.json(data);
   }));
 
   return router;

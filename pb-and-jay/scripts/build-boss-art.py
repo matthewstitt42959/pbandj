@@ -355,6 +355,13 @@ def head(kind):
         s.shape([(63, 28), (66, 13), (78, 7), (90, 13), (93, 28), (92, 44), (78, 53), (64, 44)], 'iron', 10, lift=.06); s.shape([(76, 7), (80, 7), (81, 50), (75, 50)], 'brass', 2, lift=.05)
         s.flatshape([(65, 26), (91, 26), (90, 31.5), (66, 31.5)], '#04030a'); eyes(27, 6)
         for x in (68, 72, 84, 88): s.ink([(x, 36), (x, 43)], '#0e1018', 1.3)
+    elif kind == 'rex':
+        s.shape([(58, 50), (56, 26), (64, 14), (78, 9), (92, 12), (104, 19), (119, 24), (122, 33), (112, 37), (94, 37), (90, 44), (88, 54), (72, 57)], 'green', 10, lift=.08)
+        s.shape([(84, 41), (98, 42), (114, 42), (117, 46), (106, 51), (90, 52), (82, 48)], 'green', 5, lift=-.02); s.flatshape([(88, 37), (117, 36), (113, 43), (88, 43)], '#2a0614')
+        for xx in range(91, 117, 5): s.flatshape([(xx, 36), (xx + 4, 36), (xx + 2, 41.5)], '#fffdf0'); s.flatshape([(xx + 1, 44), (xx + 4, 44), (xx + 2.5, 40)], '#e8dcc0')
+        for xx, yy in ((60, 18), (66, 11), (74, 7), (82, 6)): s.shape([(xx - 3, yy + 5), (xx - 5, yy - 5), (xx + 5, yy + 3)], 'bone', 2)
+        s.shape([(80, 17), (96, 18), (93, 24), (82, 25)], 'green', 3, lift=-.16); s.dot(86, 21.5, '#ffb030', 4.5, 3, glow=True); s.dot(88, 21.5, '#1a0408', 1.2, 3, glow=True); s.dot(114, 26, '#08201a', 2.4, 1.6)
+        for xx, yy in ((66, 30), (71, 38), (65, 42), (76, 32), (78, 44)): s.dot(xx, yy, '#20642e', 3, 2)
     else:
         s.shape([(64, 46), (60, 32), (65, 22), (62, 10), (71, 16), (74, 1), (82, 13), (91, 3), (90, 17), (97, 22), (93, 34), (90, 46), (77, 52)], 'orange', 8, curve=True, line=False, lift=.1)
         s.shape([(69, 45), (67, 33), (73, 23), (77, 14), (83, 23), (88, 32), (85, 45), (77, 49)], 'blond', 9, curve=True, line=False, lift=.2)
@@ -464,6 +471,170 @@ def crypt():
     fl += sum(np.exp(-((x - px) / 34) ** 2) for px, _ in fires)[..., None] * np.array([70, 36, 12]); img = np.where((y >= F)[..., None], fl, img)
     for px, yy in fires: img += (np.clip(1 - np.hypot(x - px, y - yy + 6) / 60, 0, 1) ** 2)[..., None] * np.array([170, 84, 26])
     out = dithered(over(img, s), 96).convert('RGBA'); out.alpha_composite(torch.image(16)); return out.convert('RGB')
+
+
+def glow(img, x, y, cx, cy, reach, colour, power=1.0):
+    return img + (np.clip(1 - np.hypot(x - cx, y - cy) / reach, 0, 1) ** 2)[..., None] * np.array(colour) * power
+
+
+def noise(rng, shape, blur):
+    g = ndi.gaussian_filter(rng.random(shape), blur); return (g - g.min()) / np.ptp(g)
+
+
+def factory():
+    """The assembly line, Mid-Michigan: furnace light, girders, car shells on hooks."""
+    W, H, F = 420, 176, 118
+    img, x, y, rng = sky(W, H, F, [0, 60, 118], ('#120c14', '#2c1a22', '#50281e'), 21, 0)
+    rib = (x % 14 < 1.4); img[rib & (y < F)] *= .7; img[(y % 37 < 1.5) & (y < F)] *= .6
+    for cx in (52, 122, 262, 332):  # tall broken windows
+        for wy in range(24, 78, 11):
+            for wx in range(-22, 22, 11):
+                pane = (x >= cx + wx) & (x < cx + wx + 9) & (y >= wy) & (y < wy + 9); r = rng.random()
+                img[pane] = rgb('#e88a3c' if r < .5 else '#9c4a2c' if r < .8 else '#160e18')
+    fires = [(192, 100), (386, 100)]
+    s = Sprite(W, H)
+    for fx, fy in fires:
+        s.shape([(fx - 27, 70), (fx - 20, 58), (fx + 20, 58), (fx + 27, 70), (fx + 27, 122), (fx - 27, 122)], 'iron', 9, lift=-.12)
+        s.flatshape([(fx - 16, 114), (fx - 16, 92), (fx - 9, 82), (fx + 9, 82), (fx + 16, 92), (fx + 16, 114)], '#f8a030')
+        s.flatshape([(fx - 11, 114), (fx - 9, 100), (fx - 3, 104), (fx, 92), (fx + 5, 103), (fx + 10, 98), (fx + 11, 114)], '#fff0a0')
+        for k in (-10, -3, 4, 11): s.ink([(fx + k, 84), (fx + k, 114)], '#1c0e14', 1.4)
+        s.shape([(fx - 8, -6), (fx + 8, -6), (fx + 8, 60), (fx - 8, 60)], 'iron', 7, lift=-.18)
+    s.shape([(-5, 10), (W + 5, 10), (W + 5, 17), (-5, 17)], 'iron', 3, lift=-.08); s.ink([(0, 13.5), (W, 13.5)], '#0e1018', 1)
+    for px in (18, 152, 286):  # girders
+        s.shape([(px - 7, -5), (px + 7, -5), (px + 7, 122), (px - 7, 122)], 'red', 4, lift=-.24)
+        for yy in range(4, 118, 15): s.ink([(px - 5, yy), (px + 5, yy + 12)], '#2a0614', 1.4); s.ink([(px + 5, yy), (px - 5, yy + 12)], '#2a0614', 1.4)
+    for cx, m in ((92, 'teal'), (238, 'grey'), (340, 'teal')):  # car shells riding the line
+        for q in (-15, 15): s.ink([(cx + q, 16), (cx + q * .8, 36)], '#646f8a', 1.4)
+        s.shape([(cx - 30, 52), (cx - 27, 44), (cx - 15, 42), (cx - 9, 34), (cx + 11, 34), (cx + 18, 42), (cx + 29, 45), (cx + 31, 54), (cx + 21, 55), (cx + 15, 49), (cx + 9, 55), (cx - 10, 55), (cx - 16, 49), (cx - 22, 55)], m, 5, lift=-.14)
+        s.flatshape([(cx - 11, 42), (cx - 7, 36), (cx, 36), (cx, 42)], '#160e18'); s.flatshape([(cx + 2, 42), (cx + 2, 36), (cx + 9, 36), (cx + 14, 42)], '#160e18')
+    s.shape([(222, 104), (272, 104), (272, 122), (222, 122)], 'brown', 4, lift=-.1); s.ink([(222, 110), (272, 110)], '#1c0e0c', 1); s.shape([(300, 108), (322, 108), (320, 122), (302, 122)], 'iron', 6)
+    fy = np.clip(y - F + 3, 1, None); depth = 150 / fy; u, v = (x - W / 2) * depth / 30, depth * 1.4
+    g = noise(rng, (H, W), 2); fl = np.array([66, 54, 60]) * (.5 + .4 * g + .4 * np.clip((y - F) / 58, 0, 1))[..., None]
+    fl[(np.abs(u - np.round(u)) < .04) | (np.abs(v - np.round(v)) < .05)] *= .6
+    band = (y > F + 6) & (y < F + 13); fl[band] = np.where((((x + y) // 9) % 2 == 0)[..., None], np.array([200, 150, 40.]), np.array([34, 28, 34.]))[band] * (.6 + .5 * g[band])[:, None]
+    fl += sum(np.exp(-((x - px) / 32) ** 2) * (.7 + .3 * np.sin(y * 1.7)) for px, _ in fires)[..., None] * np.array([120, 56, 14]) * .8
+    img = np.where((y >= F)[..., None], fl, img); img = over(img, s)
+    for px, yy in fires: img = glow(img, x, y, px, yy, 72, (170, 84, 26))
+    for _ in range(70): img[rng.integers(20, 116), rng.integers(150, W)] = rgb('#f8a844')
+    return dithered(img, 96)
+
+
+def swamp():
+    """Louisiana: cypress knees, hanging moss, black water and a few honest lights."""
+    W, H, F = 420, 176, 118
+    img, x, y, rng = sky(W, H, F, [0, 45, 90, 118], ('#0c1024', '#2a2850', '#6e4a68', '#c88468'), 31, 50)
+    img = glow(img, x, y, 250, 112, 130, (110, 60, 30))
+    for base, col in ((70, '#54405e'), (88, '#30294a')):
+        n = noise(rng, (1, W), (0, 7))[0]; top = base - n * 34; img[(y > top) & (y < F)] = rgb(col)
+    s = Sprite(W, H)
+    # a stilt house with its lamp still lit
+    for q in (300, 312, 330, 342): s.limb((q, 98), (q, 126), 1.5, 1.5, 'brown', lift=-.1)
+    s.shape([(296, 76), (346, 76), (346, 100), (296, 100)], 'brown', 4, lift=-.1)
+    for yy in (82, 88, 94): s.ink([(297, yy), (345, yy)], '#1c0e0c', .8)
+    s.shape([(290, 78), (300, 62), (342, 62), (352, 78)], 'red', 4, lift=-.24); s.shape([(290, 100), (352, 100), (352, 104), (290, 104)], 'brown', 2)
+    s.flatshape([(305, 82), (315, 82), (315, 92), (305, 92)], '#ffe08c'); s.ink([(310, 82), (310, 92)], '#3a1e14', 1); s.flatshape([(328, 82), (337, 82), (337, 100), (328, 100)], '#160a0c')
+    for px, r in ((30, 12), (146, 9), (222, 7), (392, 13)):  # cypress, flared at the foot
+        s.shape([(px - r * 2.3, 130), (px - r * 1.1, 104), (px - r * .7, 60), (px - r * .8, -6), (px + r * .8, -6), (px + r * .7, 60), (px + r * 1.1, 104), (px + r * 2.3, 130)], 'brown', r, folds=(px, -50, 70, 1.8), lift=-.12)
+        for q, yy in ((-1, 30), (1, 18)):
+            ex = px + q * (r + 34); s.limb((px, yy + 10), (ex, yy), 3.6, 1.4, 'brown', lift=-.12)
+            for k in np.linspace(.35, 1, 5):
+                mx, my = px + (ex - px) * k, yy + 10 - 10 * k; ln = rng.uniform(16, 36); s.shape([(mx - 3.4, my), (mx + 3.4, my), (mx + 1.6, my + ln * .6), (mx, my + ln), (mx - 2, my + ln * .5)], 'green', 3, line=False, lift=-.06)
+    for px, k in ((84, 12), (178, 9), (190, 14), (258, 8), (362, 10)): s.shape([(px - 4, 124), (px - 1.5, 124 - k), (px + 1.5, 124 - k), (px + 4, 124)], 'brown', 3, lift=-.08)
+    g = noise(rng, (H, W), (1, 9)); water = np.array([34, 44, 62]) * (.7 + .5 * g)[..., None] + np.exp(-((x - 250) / 90) ** 2)[..., None] * np.array([90, 50, 34]) * (np.clip(1.1 - (y - F) / 40, 0, 1) * (np.sin(y * 1.5 + 5 * g) > -.2))[..., None]
+    bank = y > F + 22 + 5 * np.sin(x / 31) + 3 * np.sin(x / 11); mud = np.array([70, 64, 48]) * (.55 + .7 * noise(rng, (H, W), (1, 3)))[..., None]
+    img = np.where((y >= F)[..., None], np.where(bank[..., None], mud, water), img); img = over(img, s)
+    img = glow(img, x, y, 310, 87, 34, (150, 100, 40)); img += (np.exp(-((x - 310) / 6) ** 2) * (y > F) * ~bank * (np.sin(y * 2.4) > -.3))[..., None] * np.array([130, 92, 36])
+    for _ in range(26): a, b = int(rng.integers(60, 122)), int(rng.integers(0, W)); img[a, b] = rgb('#e8f890'); img = glow(img, x, y, b, a, 6, (60, 80, 20))
+    for _ in range(600):
+        gx, gy = int(rng.integers(0, W)), int(rng.integers(F + 20, H - 1))
+        if bank[gy, gx]: img[gy - 2:gy + 1, gx] = np.array([92, 118, 60]) * rng.uniform(.55, 1.2)
+    return dithered(img, 96)
+
+
+def canyon():
+    """The western fiefdoms at sundown, among bones the size of buildings."""
+    W, H, F = 420, 176, 118
+    img, x, y, rng = sky(W, H, F, [0, 40, 80, 118], ('#241448', '#7c2c60', '#e0623c', '#ffd078'), 41, 30)
+    img = glow(img, x, y, 296, 92, 120, (90, 70, 30)); img[np.hypot(x - 296, y - 88) < 24] = rgb('#fff0b0')
+    c = np.clip((noise(rng, (H, W), (1.8, 18)) - .56) * 5, 0, 1)[..., None] * (y < 80)[..., None] * .55; img = img * (1 - c) + c * np.array([250, 130, 96])
+    for col, dark, bits in (('#a4445a', '#8c3650', ((-10, 60, 78), (120, 46, 84), (205, 34, 90), (330, 70, 74))), ('#6c2844', '#541c38', ((-20, 90, 58), (150, 60, 80), (352, 90, 52)))):
+        for px, w, top in bits:  # mesas in layers of rock
+            left, right = px + np.clip((y - top) * .28, 0, 14) * -1 + 3 * np.sin(y / 5), px + w + np.clip((y - top) * .28, 0, 14) + 3 * np.sin(y / 6 + 2)
+            m = (x > left) & (x < right) & (y > top) & (y < F); img[m] = rgb(col); img[m & (((y - top) // 5) % 3 == 1)] = rgb(dark); img[m & (x < left + 3)] = rgb(col) * 1.3
+    s = Sprite(W, H)
+    for k, px in enumerate(range(176, 292, 21)):  # a rib cage half buried
+        t = 62 + abs(k - 2.4) * 7; s.shape([(px, 124), (px - 4, 104), (px + 2, t + 10), (px + 17, t), (px + 21, t + 3), (px + 8, t + 14), (px + 4, 104), (px + 8, 124)], 'bone', 4, curve=False, lift=-.1)
+    s.shape([(340, 124), (334, 108), (342, 92), (360, 84), (384, 88), (410, 102), (416, 113), (400, 117), (386, 114), (376, 124)], 'bone', 9, lift=-.08); s.ell(360, 101, 6, 6, 'black', lift=-.3); s.ell(392, 101, 3.5, 2.5, 'black', lift=-.3)
+    for xx in range(384, 412, 6): s.shape([(xx, 114), (xx + 5, 114), (xx + 2, 123)], 'bone', 2)
+    for px, k in ((58, 1), (140, .7), (318, .6)):  # cactus
+        s.limb((px, 126), (px, 126 - 44 * k), 5 * k, 4.6 * k, 'green', lift=-.12)
+        for q, yy in ((-1, 24), (1, 30)): s.limb((px, 126 - yy * k), (px + q * 12 * k, 126 - yy * k), 3 * k, 3 * k, 'green', lift=-.12); s.limb((px + q * 12 * k, 126 - yy * k), (px + q * 12 * k, 126 - (yy + 14) * k), 3 * k, 2.6 * k, 'green', lift=-.12)
+    g = noise(rng, (H, W), (1, 5)); sand = np.array([176, 98, 66]) * (.5 + .45 * g + .22 * np.clip((y - F) / 58, 0, 1))[..., None] + np.exp(-((x - 296) / 60) ** 2)[..., None] * np.array([46, 34, 10])
+    crack = np.abs(noise(rng, (H, W), (2, 5)) - .5) < .012; sand[crack] *= .6
+    img = np.where((y >= F)[..., None], sand, img); img = over(img, s)
+    for _ in range(90): a, b = int(rng.integers(F + 4, H - 2)), int(rng.integers(0, W - 3)); img[a, b:b + 3] *= .6; img[a - 1, b:b + 2] = img[a - 1, b:b + 2] * 1.25
+    return dithered(img, 96)
+
+
+def city():
+    """New York, the dead zone. The lights are on. Nobody is home."""
+    W, H, F = 420, 176, 118
+    img, x, y, rng = sky(W, H, F, [0, 50, 95, 118], ('#04060e', '#0c1c2c', '#1c4a50', '#4c8c7c'), 51, 40)
+    seam = 300 + 8 * np.sin(y / 7) + 4 * np.sin(y / 2.3); wide = np.clip(7 - np.abs(y - 34) / 6, 0, 7)  # a rip in the sky
+    img += (np.exp(-np.abs(x - seam) / 26) * np.clip(1 - np.abs(y - 34) / 56, 0, 1))[..., None] * np.array([120, 50, 150]); img[np.abs(x - seam) < wide] = rgb('#f0b0ff'); img[np.abs(x - seam) < wide - 2.5] = rgb('#fff4ff')
+    for base, col, lit, step in ((44, '#143440', .05, 26), (62, '#0a1c28', .34, 34)):
+        px = -6
+        while px < W:
+            bw, top = int(rng.integers(step - 9, step + 9)), int(base + rng.integers(-24, 20)); lean = rng.uniform(-.14, .14) if rng.random() < .45 else 0
+            for yy in range(top, F):
+                a = int(px + lean * (F - yy)); jag = int(rng.integers(0, 5)) if yy < top + 5 else 0; img[yy, max(0, a + jag):max(0, a + bw - jag)] = rgb(col); img[yy, max(0, a):max(0, a + 2)] = rgb(col) * 1.6
+                if (yy - top) % 5 == 4:
+                    for wx in range(a + 4, a + bw - 4, 4):
+                        if 0 <= wx < W - 1 and rng.random() < lit: img[yy:yy + 2, wx:wx + 2] = rgb('#d8f8a0' if rng.random() < .85 else '#f8b850')
+            px += bw + int(rng.integers(1, 6))
+    haze = np.clip((y - 84) / 34, 0, 1)[..., None] * (y < F)[..., None] * .5; img = img * (1 - haze) + haze * rgb('#4c8c7c')
+    s = Sprite(W, H)
+    for px, q in ((160, 1), (330, -1)):  # street lamps, one bowing
+        s.limb((px, 124), (px, 50), 2.2, 1.7, 'iron', lift=-.1); s.limb((px, 50), (px + q * 18, 44), 1.6, 1.4, 'iron', lift=-.1); s.shape([(px + q * 14, 43), (px + q * 26, 43), (px + q * 24, 48), (px + q * 16, 48)], 'iron', 2); s.flatshape([(px + q * 16, 48), (px + q * 24, 48), (px + q * 22, 50), (px + q * 18, 50)], '#e8ffc0')
+    for cx, m in ((226, 'blond'), (384, 'grey')):  # stopped cars
+        s.shape([(cx - 28, 118), (cx - 27, 109), (cx - 14, 106), (cx - 8, 97), (cx + 12, 97), (cx + 19, 106), (cx + 28, 109), (cx + 29, 118)], m, 6, lift=-.22); s.flatshape([(cx - 10, 106), (cx - 6, 99), (cx + 1, 99), (cx + 1, 106)], '#04060e'); s.flatshape([(cx + 3, 106), (cx + 3, 99), (cx + 10, 99), (cx + 14, 106)], '#04060e')
+        for q in (-17, 17): s.ell(cx + q, 118, 5.5, 5.5, 'black')
+    for px in (120, 280): s.shape([(px - 8, 122), (px - 4, 114), (px + 5, 116), (px + 10, 122)], 'grey', 4, lift=-.2)
+    fy = np.clip(y - F + 3, 1, None); depth = 150 / fy; g = noise(rng, (H, W), (1, 2)); road = np.array([48, 56, 66]) * (.55 + .4 * g + .35 * np.clip((y - F) / 58, 0, 1))[..., None]
+    u = (x - W / 2) * depth / 40; road[(np.abs(u) < .12) & ((depth * 1.2) % 2 < 1.1)] = np.array([170, 150, 70]); road[np.abs(noise(rng, (H, W), (3, 7)) - .5) < .012] *= .45
+    for px in (178, 312): road += (np.exp(-((x - px) / 20) ** 2) * (.6 + .4 * np.sin(y * 1.9)))[..., None] * np.array([50, 66, 34])
+    road += (np.exp(-((x - 300) / 9) ** 2) * (np.sin(y * 2.2) > 0))[..., None] * np.array([70, 34, 86])
+    img = np.where((y >= F)[..., None], road, img); img = over(img, s)
+    for px in (180, 310): img = glow(img, x, y, px, 50, 26, (110, 130, 60))
+    return dithered(img, 96)
+
+
+def carriage():
+    """Aboard. Red velvet, brass lamps, and Kimeria going past outside."""
+    W, H, F = 420, 176, 118
+    img, x, y, rng = sky(W, H, F, [0, 118], ('#1c0c14', '#4a1c22'), 61, 0)
+    img[(x % 20 < 1.2) & (y > 88) & (y < F)] *= .6
+    s = Sprite(W, H)
+    outside = np.stack([np.interp(y, [24, 50, 78], [c[i] for c in ([10, 14, 44], [52, 40, 110], [190, 90, 130])]) for i in range(3)], -1)
+    ridge = 66 - 9 * np.abs(np.sin(x / 23)) - 5 * np.abs(np.sin(x / 9 + 1)); outside[y > ridge] = rgb('#1a1238')
+    for _ in range(90): outside[int(rng.integers(24, 52)), int(rng.integers(0, W))] = [230, 220, 255]
+    for mx, my, r, c in ((116, 40, 9, '#f0c0ff'), (318, 36, 13, '#a8f0e0'), (340, 48, 5, '#ffd0a0')): outside[np.hypot(x - mx, y - my) < r] = rgb(c)
+    for cx in range(48, W, 90):  # windows with a blind and curtains
+        inside = (np.abs(x - cx) < 31) & (y > 26) & (y < 80); edge = (np.abs(x - cx) < 35) & (y > 22) & (y < 84) & ~inside; img[inside] = outside[inside]; img[edge] = np.array([150, 96, 40]) * (1.2 - (y[edge] - 22) / 90)[:, None]
+        for q in (-1, 1): s.shape([(cx + q * 34, 24), (cx + q * 14, 24), (cx + q * 18, 44), (cx + q * 27, 62), (cx + q * 25, 84), (cx + q * 34, 84)], 'red', 5, folds=(cx + q * 24, -30, 60, 1.6), lift=-.1); s.ink([(cx + q * 20, 61), (cx + q * 34, 59)], '#f8d458', 1.8)
+        s.shape([(cx - 38, 19), (cx + 38, 19), (cx + 38, 25), (cx - 38, 25)], 'brass', 3, lift=-.1)
+    s.shape([(-5, -6), (W + 5, -6), (W + 5, 11), (-5, 11)], 'brown', 7, lift=-.1); s.ink([(0, 12), (W, 12)], '#dca02c', 1.4); s.shape([(-5, 85), (W + 5, 85), (W + 5, 90), (-5, 90)], 'brown', 2, lift=.02)
+    lamps = [(93, 48), (183, 48), (273, 48), (363, 48)]
+    for lx, ly in lamps: s.limb((lx, ly + 14), (lx, ly + 4), 1.6, 1.6, 'brass'); s.ell(lx, ly + 15, 3, 3, 'brass'); s.flatshape([(lx - 5, ly + 4), (lx - 6, ly - 4), (lx, ly - 9), (lx + 6, ly - 4), (lx + 5, ly + 4)], '#ffe8a0', curve=True)
+    for px in (138, 228, 318, 408):  # seats, all empty, all facing the same way
+        s.shape([(px - 24, 122), (px - 25, 92), (px - 20, 86), (px + 2, 86), (px + 6, 92), (px + 6, 108), (px + 24, 109), (px + 26, 122)], 'red', 6, lift=-.12); s.ink([(px - 22, 89), (px + 3, 89)], '#f8d458', 1.2)
+        for q in (-14, -6): s.dot(px + q, 98, '#f8d458', 1.4, 1.4)
+        for q in (-20, 21): s.limb((px + q, 121), (px + q, 126), 1.6, 1.6, 'brass')
+    g = noise(rng, (H, W), (1, 3)); fl = np.array([84, 46, 34]) * (.6 + .3 * g + .3 * np.clip((y - F) / 58, 0, 1))[..., None]; fy = np.clip(y - F + 3, 1, None); u = (x - W / 2) * (150 / fy) / 20; fl[np.abs(u - np.round(u)) < .05] *= .6
+    rug = (y > F + 13) & (y < F + 49); fl[rug] = np.array([124, 28, 44]) * (.75 + .4 * g[rug])[:, None]; d = np.abs((x % 36) - 18) / 18 + np.abs(y - F - 31) / 12; fl[rug & (np.abs(d - .85) < .1)] = rgb('#c89038'); fl[((y > F + 15) & (y < F + 17)) | ((y > F + 45) & (y < F + 47))] = rgb('#c89038')
+    img = np.where((y >= F)[..., None], fl, img); img = over(img, s, 64)
+    for px, yy in lamps: img = glow(img, x, y, px, yy, 44, (150, 96, 40))
+    return dithered(img, 96)
 
 
 # ── Heroes: 96 x 76 frames, facing left, standing at x=66 ───────────────────
@@ -825,10 +996,11 @@ def jobs():
     yield 'express', express, ()
     yield 'forest', forest, ()
     yield 'crypt', crypt, ()
+    for scene in (factory, swamp, canyon, city, carriage): yield scene.__name__, scene, ()
     for kind in ('coat', 'armour', 'robe', 'beast'):
         for colour in CLOTH:
             for up in (False, True): yield f'body-{kind}-{colour}-{"up" if up else "low"}', body, (kind, colour, up)
-    for kind in ('skull', 'demon', 'hood', 'raven', 'wolf', 'helm', 'flame'): yield f'head-{kind}', head, (kind,)
+    for kind in ('skull', 'demon', 'hood', 'raven', 'wolf', 'helm', 'flame', 'rex'): yield f'head-{kind}', head, (kind,)
     for kind in ('lantern', 'mirror', 'heart', 'eye'):
         for state in ('low', 'signal', 'trap', 'dark'): yield f'guard-{kind}-{state}', guard, (kind, state)
     yield 'aura', aura, ()

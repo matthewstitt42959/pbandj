@@ -50,6 +50,11 @@ to `server/spellData.js` if it can't be loaded. `toBattleSpell` reads each descr
 a damage type plus a save, a spell attack or "unerring"; or "pull/summon a Small/Medium/Large/
 Huge/mighty ... spirit" for a summon. Anything else has no effect in a fight and isn't offered.
 
+"The Last Line" (`src/data/bossStory.js`) is the story mode: seven bosses in order, ending with
+the Conductor and a choice of two endings. The keepers are ordinary recipes with their own
+words and win rates. Progress is saved per character in `BossRide` through
+`/api/bosses/story`; to add a stop, also change `STORY_STOPS` in `server/bossRecipe.js`.
+
 Players can make their own bosses. A boss is saved as a small recipe (names, look, guard,
 style, damage types), never as stats: `server/bossRecipe.js` lists every allowed choice and
 checks what comes in, and `src/data/bossForge.js` turns a recipe into the same shape as

@@ -4,9 +4,9 @@
 
 export const LOOKS = {
   body: { coat: 'Long coat', armour: 'Plate armour', robe: 'Drifting robe', beast: 'Beast' },
-  head: { skull: 'Skull', demon: 'Demon', hood: 'Empty hood', raven: 'Raven', wolf: 'Wolf', helm: 'Helm', flame: 'Living flame' },
+  head: { skull: 'Skull', demon: 'Demon', hood: 'Empty hood', raven: 'Raven', wolf: 'Wolf', helm: 'Helm', flame: 'Living flame', rex: 'Dinosaur' },
   colour: { navy: 'Navy', red: 'Crimson', green: 'Moss', purple: 'Violet', black: 'Ink', white: 'Ash' },
-  scene: { platform: 'Night station', forest: 'Dead forest', crypt: 'Crypt' },
+  scene: { platform: 'Night station', forest: 'Dead forest', crypt: 'Crypt', factory: 'Old factory', swamp: 'Swamp', canyon: 'Canyon', city: 'Dead city', carriage: 'Train carriage' },
 };
 
 // The guard halves all damage until it is broken. `weak` lists the damage types that break it.
@@ -37,6 +37,10 @@ export const BLAST_TYPES = ['fire', 'cold', 'lightning', 'thunder', 'poison', 'a
 export const WORDS = { it: 'It', he: 'He', she: 'She' };
 
 export const LIMITS = { name: 28, intro: 140, move: 24, bossesPerPlayer: 20 };
+
+// The story ride (src/data/bossStory.js): how many stops it has, and the ways it can end.
+export const STORY_STOPS = 7;
+export const ENDINGS = ['wear', 'leave'];
 
 export const BLANK_RECIPE = {
   name: '', intro: '', words: 'it',

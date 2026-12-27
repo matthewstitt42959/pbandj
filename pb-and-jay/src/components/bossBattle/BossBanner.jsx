@@ -15,12 +15,12 @@ export default function BossBanner({ signedIn, character }) {
       </div>
       <div className="bb-window bb-banner__text">
         <h2 id="boss-banner-title">Boss Battle</h2>
-        <p>One boss. {character ? character.name : 'Your character'}. You will probably lose.</p>
+        <p>Seven stops. One train. {character ? character.name : 'Your character'} will probably lose.</p>
         <div className="bb-row">
           {signedIn ? (
             <>
-              <Link to="/boss" className="bb-button bb-button--go">Fight</Link>
-              <Link to="/boss" state={{ make: true }} className="bb-button">Make a boss</Link>
+              <Link to="/boss" state={{ open: 'story' }} className="bb-button bb-button--go">Board the train</Link>
+              <Link to="/boss" state={{ open: 'forge' }} className="bb-button">Make a boss</Link>
             </>
           ) : (
             <Link to="/register" className="bb-button bb-button--go">Create an account to fight</Link>

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CONDUCTOR, LOADOUT, POWERS, WEAPONS,
+  LOADOUT, POWERS, WEAPONS,
   act, availableLoadout, createBattle, currentTell, itemInfo, legalActions,
 } from '../../data/bossBattle';
 import { tuneBossHp } from '../../data/bossTuning';
 import { forgeBoss } from '../../data/bossForge';
+import { NEW_RIDE, STOPS, STORY, afterFight } from '../../data/bossStory';
 import { ART, Barrage, Boss, Hero, Impact, preloadArt } from './art';
 import BossList from './BossList';
 import BossForge from './BossForge';
+import BossStory from './BossStory';
 import './BossBattle.css';
 
 const EMPTY_RECORD = { attempts: 0, wins: 0, closest: 100, notes: [], loadout: null };
@@ -23,20 +25,33 @@ function saveRecord(character, boss, record) {
 
 /**
  * The whole mode: choose or build a boss, choose a hero, equip, fight, lose, repeat.
- * `store` saves player-made bosses: { list, save, remove, report }, all async.
+ * `store` saves player-made bosses { list, save, remove, report } and story rides { rides, saveRide }, all async.
+ * `open` starts on a screen other than the list.
  */
-export default function BossBattle({ characters, store, startMaking = false }) {
-  const [screen, setScreen] = useState({ name: startMaking ? 'forge' : 'bosses' }); // bosses | forge | fight
+export default function BossBattle({ characters, store, open = 'bosses' }) {
+  const [screen, setScreen] = useState({ name: open }); // bosses | story | forge | fight
   const [characterId, setCharacterId] = useState(characters.length === 1 ? characters[0].id : null);
   const [bosses, setBosses] = useState(null);
   const [loadError, setLoadError] = useState('');
+  const [rides, setRides] = useState(null); // story progress by character id
+  const [rideError, setRideError] = useState('');
   const character = characters.find(c => c.id === characterId);
+  const ride = rides?.[characterId] ?? NEW_RIDE;
 
   useEffect(() => {
     let live = true;
     store.list().then(all => { if (live) setBosses(all); }, err => { if (live) { setBosses([]); setLoadError(err.message); } });
+    // Anything played before this arrives is kept.
+    store.rides().then(all => { if (live) setRides(prev => ({ ...all, ...prev })); }, err => {
+      if (live) { setRides(prev => prev ?? {}); setRideError(`Your ride could not be loaded: ${err.message}`); }
+    });
     return () => { live = false; };
   }, [store]);
+
+  const keepRide = (next) => {
+    setRides(prev => ({ ...prev, [characterId]: next }));
+    store.saveRide(characterId, next).then(() => setRideError(''), err => setRideError(`Your last fight is not saved yet: ${err.message} It will be saved with the next one.`));
+  };
 
   const saved = (boss) => {
     setBosses(prev => [boss, ...(prev ?? []).filter(b => b.id !== boss.id)]);
@@ -46,13 +61,14 @@ export default function BossBattle({ characters, store, startMaking = false }) {
     await store.remove(boss.id);
     setBosses(prev => prev.filter(b => b.id !== boss.id));
   };
+  const board = () => setScreen({ name: 'story' });
   // Changing a boss's guard or style changes its secrets, so what you had learned starts over.
-  const fight = boss => setScreen({ name: 'fight', saved: boss, boss: boss ? forgeBoss(boss.recipe, `${boss.id}-${boss.recipe.guard}-${boss.recipe.style}`) : CONDUCTOR });
+  const fight = boss => setScreen({ name: 'fight', saved: boss, boss: forgeBoss(boss.recipe, `${boss.id}-${boss.recipe.guard}-${boss.recipe.style}`) });
 
   if (screen.name === 'bosses') {
     return (
       <BossList
-        bosses={bosses} error={loadError} onFight={fight} onDelete={remove}
+        bosses={bosses} error={loadError} onFight={fight} onStory={board} onDelete={remove}
         onMake={() => setScreen({ name: 'forge' })} onEdit={boss => setScreen({ name: 'forge', saved: boss, recipe: boss.recipe, isShared: boss.isShared })}
       />
     );
@@ -67,11 +83,12 @@ export default function BossBattle({ characters, store, startMaking = false }) {
   }
 
   const leave = () => setScreen(screen.back ?? { name: 'bosses' });
-  const leaveLabel = screen.back ? 'Back to building' : 'Change boss';
+  const leaveLabel = screen.back?.name === 'forge' ? 'Back to building' : screen.back ? 'Back to the train' : 'Change boss';
+  const onSwap = characters.length > 1 ? () => setCharacterId(null) : null;
   if (!character) {
     return (
       <div className="bb">
-        <h1 className="bb-title">Who faces {screen.boss.name}?</h1>
+        <h1 className="bb-title">{screen.boss ? `Who faces ${screen.boss.name}?` : 'Who boards the train?'}</h1>
         <div className="bb-choices">
           {characters.map(c => (
             <button key={c.id} type="button" className="bb-window bb-pick-hero" onClick={() => setCharacterId(c.id)}>
@@ -86,16 +103,30 @@ export default function BossBattle({ characters, store, startMaking = false }) {
       </div>
     );
   }
+  if (screen.name === 'story') {
+    if (!rides) return <div className="bb"><p>Looking for your ticket…</p></div>;
+    return (
+      <BossStory
+        character={character} ride={ride} error={rideError} onSwap={onSwap} onLeave={() => setScreen({ name: 'bosses' })}
+        onEnding={ending => keepRide({ ...ride, ending })}
+        onFight={stop => setScreen({ name: 'fight', stop, boss: STOPS[stop].boss, back: { name: 'story' } })}
+      />
+    );
+  }
+  const inStory = screen.stop !== undefined;
   return (
     <Fight
-      key={character.id} character={character} boss={screen.boss} testing={Boolean(screen.back)} onLeave={leave} leaveLabel={leaveLabel}
-      onSwap={characters.length > 1 ? () => setCharacterId(null) : null}
-      onResult={bossWon => { if (screen.saved && !screen.saved.mine) store.report(screen.saved.id, bossWon).catch(() => {}); }}
+      key={character.id} character={character} boss={screen.boss} testing={screen.back?.name === 'forge'} stop={screen.stop} onLeave={leave} leaveLabel={leaveLabel}
+      onSwap={inStory ? null : onSwap}
+      onResult={bossWon => {
+        if (inStory) keepRide(afterFight(ride, screen.stop, !bossWon));
+        if (screen.saved && !screen.saved.mine) store.report(screen.saved.id, bossWon).catch(() => {});
+      }}
     />
   );
 }
 
-function Fight({ character, boss, testing, onSwap, onLeave, leaveLabel, onResult }) {
+function Fight({ character, boss, testing, stop, onSwap, onLeave, leaveLabel, onResult }) {
   const [record, setRecord] = useState(() => (testing ? { ...EMPTY_RECORD } : loadRecord(character, boss)));
   const [battle, setBattle] = useState(null);
   const bossHp = useMemo(() => tuneBossHp(character, boss), [character, boss]);
@@ -124,7 +155,7 @@ function Fight({ character, boss, testing, onSwap, onLeave, leaveLabel, onResult
     return (
       <Arena
         key={battle.key} first={battle.first} record={record} onFinish={finish}
-        onRetry={() => start(record.loadout)} onEquip={() => setBattle(null)}
+        onRetry={() => start(record.loadout)} onEquip={() => setBattle(null)} stop={stop} onLeave={onLeave}
       />
     );
   }
@@ -215,7 +246,7 @@ function Journal({ record, boss }) {
 // ── The fight ───────────────────────────────────────────────────────────────
 const PACE = { hurt: 1000, tell: 1200, boss: 1000, phase: 1400, douse: 1200, win: 1500, lose: 1500 };
 
-function Arena({ first, record, onFinish, onRetry, onEquip }) {
+function Arena({ first, record, onFinish, onRetry, onEquip, stop, onLeave }) {
   const [state, setState] = useState(first);
   const [shown, setShown] = useState(0); // how many of state.events have been played
   const [log, setLog] = useState([]);
@@ -347,7 +378,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
       </div>
 
       {over ? (
-        <Result state={state} record={record} onRetry={onRetry} onEquip={onEquip} />
+        <Result state={state} record={record} onRetry={onRetry} onEquip={onEquip} stop={stop} onLeave={onLeave} />
       ) : (
         <>
           <p className="bb-tell">{canAct ? currentTell(state) : '\u00a0'}</p>
@@ -383,7 +414,8 @@ function Menu({ state, disabled, onChoose }) {
   ));
 }
 
-function Result({ state, record, onRetry, onEquip }) {
+function Result({ state, record, onRetry, onEquip, stop, onLeave }) {
+  const story = STOPS[stop];
   const won = state.status === 'won';
   const left = Math.ceil(state.boss.hp / state.boss.maxHp * 100);
   return (
@@ -394,8 +426,10 @@ function Result({ state, record, onRetry, onEquip }) {
           ? `${state.round} rounds, on attempt ${record.attempts}.`
           : `${state.lastHit} killed you in round ${state.round}. ${capital(state.def.words.he)} had ${state.boss.hp} of ${state.boss.maxHp} HP left (${left}%).`}
       </p>
+      {story && (won ? story.after : [STORY.lost]).map(line => <p key={line} className="bb-lede">{line}</p>)}
       <div className="bb-row">
-        <button type="button" className="bb-button bb-button--go" onClick={onRetry}>Again</button>
+        {story && won && <button type="button" className="bb-button bb-button--go" onClick={onLeave}>{stop === STOPS.length - 1 ? 'Look at the cap' : 'Back on the train'}</button>}
+        <button type="button" className={`bb-button${story && won ? '' : ' bb-button--go'}`} onClick={onRetry}>Again</button>
         <button type="button" className="bb-button" onClick={onEquip}>Change gear</button>
       </div>
       <Journal record={record} boss={state.def} />

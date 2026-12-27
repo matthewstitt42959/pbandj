@@ -115,6 +115,20 @@
 .bb-check input { width: 22px; height: 22px; flex: none; }
 .bb-error { color: #ff9d87; font-weight: 700; margin: 0.4rem 0; }
 
+/* the story ride */
+.bb-ticket { display: flex; gap: 0.35rem; list-style: none; margin: 0.4rem 0; padding: 0.5rem 0.6rem; background: #f0e6c8; color: #3a2a34; border-radius: 6px; width: fit-content; max-width: 100%; box-sizing: border-box; }
+.bb-ticket li { width: 2rem; height: 2rem; display: grid; place-items: center; border: 2px dashed #a8947c; border-radius: 50%; font-weight: 700; box-sizing: border-box; }
+.bb-ticket .bb-ticket--punched { background: #05060d; border: 0; color: transparent; }
+.bb-ticket .bb-ticket--here { border: 3px solid #c03430; color: #8c1a26; }
+.bb-ticket + .bb-dim { margin: 0 0 0.8rem; }
+.bb-stop { margin: 0.8rem 0; }
+.bb-stop h2 { font-size: 1.1rem; margin: 0 0 0.6rem; color: #ffd866; }
+.bb-stop .bb-stage { --px: 1.3333px; margin-bottom: 0.7rem; }
+.bb-stop .bb-boss { left: 2%; margin-left: 0; }
+.bb-past { margin: 0.5rem 0; }
+.bb-past summary { cursor: pointer; min-height: 30px; font-weight: 700; }
+.bb-past .bb-lede:first-of-type { margin-top: 0.6rem; }
+
 /* home page banner */
 .bb-banner { --px: 2px; position: relative; margin-bottom: 1.75rem; border: 3px solid #f4f5ff; border-radius: 10px; overflow: hidden; background: #0b0d24; color: #f4f5ff; text-align: left; font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace; }
 .bb-banner__scene { position: relative; height: calc(176 * var(--px)); overflow: hidden; }

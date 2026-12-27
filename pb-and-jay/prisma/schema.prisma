@@ -126,6 +126,15 @@ model Boss {
   @@index([isShared, createdAt])
 }
 
+model BossRide {
+  characterId String    @id
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  cleared     Int       @default(0) // stops of the story ride beaten so far
+  losses      Int       @default(0)
+  ending      String?
+  updatedAt   DateTime  @updatedAt
+}
+
 model Setting {
   key       String   @id
   value     String
@@ -190,6 +199,7 @@ model Character {
   campaign      Campaign? @relation(fields: [campaignId], references: [id])
   isRetired     Boolean   @default(false)
   retiredAt     DateTime?
+  bossRide      BossRide?
   isAiCharacter Boolean   @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
