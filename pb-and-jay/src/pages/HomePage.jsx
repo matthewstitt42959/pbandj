@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
+import BossBanner from '../components/bossBattle/BossBanner';
 
 const HomePage = () => {
   const { campaign } = useGame();
@@ -41,6 +42,8 @@ const HomePage = () => {
           </div>
         </header>
 
+        <BossBanner signedIn={false} />
+
         <div className="homepage__grid homepage__grid--3col">
           <section className="homepage__card">
             <h2>Build a Character</h2>
@@ -69,11 +72,12 @@ const HomePage = () => {
         <p className="homepage__universe">Set in the Teraphobia universe &mdash; a Broken Archive world</p>
       </header>
 
+      <BossBanner signedIn character={activeChars[0]} />
+
       <div className="homepage__grid">
         <section className="homepage__card homepage__card--featured">
           <h2>Jump In</h2>
           <div className="homepage__quick-links">
-            <Link to="/boss" className="btn btn--primary btn--large">Boss Battle</Link>
             {campaign ? (
               <Link to="/game" className="btn btn--primary btn--large">
                 Continue Adventure

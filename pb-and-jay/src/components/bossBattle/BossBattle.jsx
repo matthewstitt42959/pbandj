@@ -25,8 +25,8 @@ function saveRecord(character, boss, record) {
  * The whole mode: choose or build a boss, choose a hero, equip, fight, lose, repeat.
  * `store` saves player-made bosses: { list, save, remove, report }, all async.
  */
-export default function BossBattle({ characters, store }) {
-  const [screen, setScreen] = useState({ name: 'bosses' }); // bosses | forge | fight
+export default function BossBattle({ characters, store, startMaking = false }) {
+  const [screen, setScreen] = useState({ name: startMaking ? 'forge' : 'bosses' }); // bosses | forge | fight
   const [characterId, setCharacterId] = useState(characters.length === 1 ? characters[0].id : null);
   const [bosses, setBosses] = useState(null);
   const [loadError, setLoadError] = useState('');

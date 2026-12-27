@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import BossBattle from '../components/bossBattle/BossBattle';
 import { useAuth } from '../context/AuthContext';
 
 export default function BossBattlePage() {
   const { authFetch } = useAuth();
+  const { state } = useLocation(); // { make: true } from the home page's "Make a boss" button
   const [characters, setCharacters] = useState(null);
   const [error, setError] = useState('');
   const store = useMemo(() => {
@@ -36,5 +37,5 @@ export default function BossBattlePage() {
       </div>
     );
   }
-  return <BossBattle characters={characters} store={store} />;
+  return <BossBattle characters={characters} store={store} startMaking={state?.make === true} />;
 }
