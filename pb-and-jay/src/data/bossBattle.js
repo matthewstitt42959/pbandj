@@ -81,6 +81,7 @@ export const ITEMS = {
 
 /** Whether a hit with this weapon or spell breaks the boss's raised guard. */
 export function breaksGuard(tool, boss) {
+  if (tool.spirit) return false;
   if (!tool.ability) return boss.weak.includes(tool.type); // spells
   if (tool.twoHanded) return false; // too slow
   return boss.lightBreaks ? Boolean(tool.light) : boss.weak.includes(tool.type);
@@ -102,7 +103,7 @@ const CLASS_KITS = {
   sorcerer: { weapons: ['spear', 'dagger', 'crossbow', 'sling'], saves: ['con', 'cha'], power: 'surge', cast: 'cha' },
   wizard: { weapons: ['spear', 'dagger', 'crossbow', 'sling'], saves: ['int', 'wis'], power: 'ward', cast: 'int' },
   warlock: { weapons: ['spear', 'dagger', 'crossbow', 'sling'], saves: ['wis', 'cha'], power: 'mark', cast: 'cha' },
-  summoner: { weapons: ['spear', 'dagger', 'crossbow', 'sling'], saves: ['con', 'cha'], power: 'mark', cast: 'cha' },
+  summoner: { weapons: ['spear', 'dagger', 'crossbow', 'sling'], saves: ['con', 'cha'], power: 'spirit', cast: 'cha' },
   tinker: { weapons: ['spear', 'dagger', 'crossbow', 'sling'], saves: ['con', 'int'], power: 'ward', cast: 'int' },
 };
 
@@ -112,6 +113,7 @@ export const POWERS = {
   layOnHands: { name: 'Lay on Hands', text: 'Bonus action. Recover 5 HP per level.' },
   mark: { name: "Hunter's Mark", text: 'Bonus action. Every hit deals 1d6 more for the rest of the fight.' },
   flurry: { name: 'Flurry', text: 'Bonus action. Two extra strikes of pure focus (force damage).' },
+  spirit: { name: 'Bound Spirit', text: 'Bonus action. Pull a spirit through the seam. It attacks after each of your actions.' },
   hide: { name: 'Hide', text: 'Bonus action. Stealth check; if it works, your next attack has advantage.' },
   healingWord: { name: 'Healing Word', text: 'Bonus action, costs a spell slot. Recover HP.' },
   surge: { name: 'Innate Surge', text: 'Bonus action. Spell attacks have advantage for the rest of the fight.' },
@@ -194,7 +196,7 @@ export function buildHero(character) {
     study: Math.max(skill('investigation', 'int'), skill('perception', 'wis'), skill('insight', 'wis')),
     stealth: skill('stealth', 'dex') + (cls === 'rogue' ? prof : 0),
     power: kit.power,
-    powerUses: { rage: 1, secondWind: 2, layOnHands: 1, mark: 1, flurry: 2 + Math.floor(level / 2), hide: Infinity, healingWord: Infinity, surge: 1, ward: 1 }[kit.power],
+    powerUses: { rage: 1, secondWind: 2, layOnHands: 1, mark: 1, flurry: 2 + Math.floor(level / 2), hide: Infinity, healingWord: Infinity, surge: 1, ward: 1, spirit: 1 }[kit.power],
   };
 }
 
@@ -372,6 +374,7 @@ export function act(prev, action, rng = Math.random) {
     else say(s, 'miss', s.def.text.flaskEarly);
   }
 
+  if (hero.spirit && s.boss.hp > 0 && hero.hp > 0) spiritStrike(s, rng);
   settle(s);
   if (s.status !== 'player') return s;
   if (hero.extraActions) { hero.extraActions = 0; return s; }
@@ -407,6 +410,7 @@ function applyPower(s, rng) {
     case 'layOnHands': heal(s, `1d1+${hero.level * 5 - 1}`, 'You press a hand to the wound', rng); break;
     case 'healingWord': hero.slots[slotIndex(hero, 1)] -= 1; heal(s, `2d4+${Math.max(0, hero.mods[hero.cast])}`, 'You speak the word', rng); break;
     case 'mark': hero.marked = true; say(s, 'buff', `You mark ${s.def.words.him}. Every hit will bite deeper.`); break;
+    case 'spirit': hero.spirit = true; say(s, 'buff', 'You tear a hairline seam and drag something through. It looks at you, then past you.'); break;
     case 'surge': hero.surging = true; say(s, 'buff', 'Magic floods up. Your spell attacks have advantage.'); break;
     case 'ward': hero.temp = hero.level * 2 + Math.max(0, hero.mods[hero.cast]); say(s, 'buff', `A ward settles over you: ${hero.temp} temporary HP.`); break;
     case 'hide': {
@@ -454,6 +458,18 @@ function strike(s, w, rng) {
   hurtBoss(s, Math.max(1, dmg), w, `${w.name}: ${roll}${signed(bonus)} = ${roll + bonus}. ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
 }
 
+/** The Summoner's spirit. Force damage, so it never breaks a guard for you. */
+function spiritStrike(s, rng) {
+  const { hero, boss } = s;
+  const tool = { type: 'force', spirit: true };
+  const bonus = hero.prof + hero.mods[hero.cast];
+  const roll = d20(0, rng);
+  const crit = roll === 20;
+  const lead = `Your spirit: ${roll}${signed(bonus)} = ${roll + bonus}.`;
+  if (roll === 1 || (!crit && roll + bonus < boss.ac)) { say(s, 'miss', `${lead} Miss.`, { spirit: true }); return; }
+  hurtBoss(s, rollDice(cantripDice({ level: 0, dice: '1d6' }, hero.level), rng, { crit }), tool, `${lead} ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
+}
+
 function castSpell(s, spell, rng) {
   const { hero, boss } = s;
   if (spell.level > 0) hero.slots[slotIndex(hero, spell.level)] -= 1;
@@ -487,7 +503,7 @@ function hurtBoss(s, raw, tool, lead, rng, crit = false) {
   const lit = boss.open === 0 && !boss.reeling;
   const dmg = lit ? Math.max(1, Math.floor(raw / 2)) : raw;
   boss.hp = Math.max(0, boss.hp - dmg);
-  say(s, 'hit', `${lead} for ${dmg} ${type}.${lit ? ` ${s.def.text.guarded}` : ''}`, { amount: dmg, crit, type });
+  say(s, 'hit', `${lead} for ${dmg} ${type}.${lit ? ` ${s.def.text.guarded}` : ''}`, { amount: dmg, crit, type, spirit: tool.spirit });
   learn(s, lit ? 'resist' : 'open');
   if (boss.hp > 0 && boss.raised && breaksGuard(tool, s.def)) strikeGuard(s, rng);
 }

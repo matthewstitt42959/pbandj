@@ -476,7 +476,7 @@ CLASSES = dict(
     bard=('pink', 'purple', 'blond', 'long', 'purple', 0), cleric=('white', 'white', 'brown', 'long', 'red', 1),
     druid=('green', 'brown', 'brown', 'long', 'brown', 1), sorcerer=('red', 'black', 'pink', 'wild', None, 1),
     wizard=('blue', 'blue', 'white', 'long', 'blue', 1), warlock=('purple', 'black', 'black', 'short', 'black', 1),
-    summoner=('teal', 'teal', 'green', 'long', 'white', 1), tinker=('orange', 'blue', 'orange', 'short', None, 0),
+    summoner=('purple', 'purple', 'black', 'long', 'teal', 1), tinker=('orange', 'blue', 'orange', 'short', None, 0),
 )
 
 
@@ -544,13 +544,14 @@ def hero(cls, pose):
     if cls == 'druid':
         for d in (-1, 1): s.ink([(hx + d * 5, 21), (hx + d * 9, 13), (hx + d * 8, 4)], '#b88048', 2.2); s.ink([(hx + d * 9, 13), (hx + d * 15, 8)], '#b88048', 1.8)
         s.ink([(hx - 9, 24), (hx + 9, 23)], '#429038', 2.6); s.dot(hx - 4, 22, '#c8e884', 2, 2); s.dot(hx + 3, 22, '#c8e884', 2, 2)
-    if cls == 'wizard':
-        s.shape([(hx - 7, 21), (hx - 2, 10), (hx + 7, 2), (hx + 15, 3), (hx + 11, 9), (hx + 11, 21)], 'blue', 5, folds=(hx + 4, 34, 12, .8)); s.shape([(hx - 17, 24), (hx - 7, 18), (hx + 10, 18), (hx + 18, 23), (hx + 9, 25), (hx - 6, 25)], 'blue', 3, lift=.05); s.ink([(hx - 8, 19), (hx + 11, 19)], '#f8d458', 2)
-        s.shape([(hx - 8, 36), (hx + 5, 36), (hx + 3, 45), (hx - 3, 54), (hx - 7, 45)], 'white', 4, folds=(hx - 1, 18, 26, .7))
+    if cls in ('wizard', 'summoner'):
+        hat = 'blue' if cls == 'wizard' else 'purple'
+        s.shape([(hx - 7, 21), (hx - 2, 10), (hx + 7, 2), (hx + 15, 3), (hx + 11, 9), (hx + 11, 21)], hat, 5, folds=(hx + 4, 34, 12, .8)); s.shape([(hx - 17, 24), (hx - 7, 18), (hx + 10, 18), (hx + 18, 23), (hx + 9, 25), (hx - 6, 25)], hat, 3, lift=.05); s.ink([(hx - 8, 19), (hx + 11, 19)], '#f8d458' if cls == 'wizard' else '#84f0d0', 2)
+        if cls == 'wizard': s.shape([(hx - 8, 36), (hx + 5, 36), (hx + 3, 45), (hx - 3, 54), (hx - 7, 45)], 'white', 4, folds=(hx - 1, 18, 26, .7))
     if cls == 'warlock':
         for d in (-1, 1): s.shape([(hx + d * 4, 21), (hx + d * 10, 19), (hx + d * 13, 11), (hx + d * 8, 4), (hx + d * 8, 12)], 'red', 2.5)
         s.shape([(hx - 9, 41), (hx - 15, 30), (hx - 4, 40), (hx + 6, 40), (hx + 17, 27), (hx + 12, 44)], 'red', 3, lift=-.05); s.dot(hx - 6.5, hy, '#ff4030', 2, 3, glow=True); s.dot(hx - .5, hy, '#ff4030', 2, 3, glow=True)
-    if cls == 'summoner': s.limb((hx - 6, 22), (hx - 13, 8), 2.4, .8, 'bone'); s.ink([(hx - 9, 24), (hx + 9, 23)], '#f8d458', 2); s.dot(hx - 6, 22.5, '#84f0d0', 3, 3, glow=True)
+    if cls == 'summoner': s.ink([(68, 45), (65, 53), (69, 59), (65, 68)], '#84f0d0', 1.6, glow=True)  # the seam, stitched down the robe
     if cls == 'tinker': s.ink([(hx - 10, 24), (hx + 10, 23)], '#3a1e14', 2.4); s.ell(hx - 6, 23.5, 3.6, 3.6, 'brass'); s.ell(hx + 1.5, 23.5, 3.6, 3.6, 'brass'); s.dot(hx - 7, 22.5, '#84f0d0', 2, 2, glow=True); s.dot(hx + .5, 22.5, '#84f0d0', 2, 2, glow=True)
     # near arm, ending where the weapon is gripped
     gx, gy = GRIP[pose if pose != 'down' else 'stand']
@@ -558,6 +559,16 @@ def hero(cls, pose):
     sleeve = skin if bare else (('iron' if cls == 'fighter' else 'white') if metal else out)
     s.limb((61 + lean, 45), (ex, ey), 4, 3.4, sleeve, lift=.05); s.limb((ex, ey), (gx + 2, gy), 3.3, 2.6, sleeve if not robe else out, lift=.05); s.ell(gx, gy, 2.9, 2.9, skin, lift=.1)
     return s.image(40)
+
+
+def spirit():
+    """The Summoner's bound spirit, on the hero's frame: it hovers up in front."""
+    s = Sprite(*HERO)
+    s.shape([(20, 21), (23, 12), (30, 8), (37, 12), (40, 21), (39, 30), (43, 38), (36, 35), (33, 43), (29, 35), (22, 39), (22, 30)], 'ghost', 8, curve=True, lift=.1)
+    for x in (24.5, 31.5): s.flatshape([(x, 17), (x + 4, 18), (x + 3, 22), (x + .5, 21.5)], '#062430'); s.dot(x + 1, 19, '#fff0c0', 1.4, 1.4, glow=True)
+    s.flatshape([(26, 26), (34, 26), (32, 30), (28, 30)], '#062430')
+    for a, b in (((21, 24), (13, 27)), ((39, 23), (46, 19))): s.limb(a, b, 2.4, 1.2, 'ghost', lift=.1)
+    return s.image(20)
 
 
 GRIP = dict(stand=(48, 51), attack=(42, 47))
@@ -785,6 +796,7 @@ def jobs():
     yield 'conductor-down', conductor_down, ()
     for cls in CLASSES:
         for pose in ('stand', 'attack', 'down'): yield f'hero-{cls}-{pose}', hero, (cls, pose)
+    yield 'spirit', spirit, ()
     for wid in WEAPONS:
         for pose in ('stand', 'attack'): yield f'weapon-{wid}-{pose}', held, (wid, pose)
         yield f'icon-{wid}', icon, (wid,)

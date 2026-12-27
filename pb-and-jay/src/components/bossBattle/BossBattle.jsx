@@ -297,7 +297,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const phase = view ? view.phase : playing ? 0 : boss.phase;
   const active = playing && shown > 0 ? event : null;
   const fresh = active ? `${state.round}-${shown}` : 'idle';
-  const pose = heroHp <= 0 ? 'down' : active && ['hit', 'miss'].includes(active.kind) ? 'attack' : 'stand';
+  const pose = heroHp <= 0 ? 'down' : active && ['hit', 'miss'].includes(active.kind) && !active.spirit ? 'attack' : 'stand';
   const bossHp = view ? view.bossHp : playing ? boss.maxHp : boss.hp;
 
   return (
@@ -317,6 +317,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
         </div>
         <div className={`bb-hero${active?.kind === 'hurt' ? ' bb-hit' : ''}`}>
           <Hero cls={hero.cls} weapon={held} pose={pose} name={hero.name} />
+          {hero.spirit && heroHp > 0 && <img className={`bb-spirit${active?.spirit ? ' bb-spirit--strike' : ''}`} src={ART.spirit} alt="Your spirit" />}
           {active?.kind === 'hurt' && <Impact key={`i${fresh}`} type={active.text.match(/(\w+) damage/)?.[1]} />}
           {(active?.kind === 'hurt' || active?.kind === 'heal') && <span key={fresh} className={`bb-pop bb-pop--${active.kind}`}>{active.amount}</span>}
         </div>

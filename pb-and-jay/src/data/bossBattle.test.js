@@ -142,3 +142,22 @@ describe('turns', () => {
 it('sizes dice near the asked-for average', () => {
   for (const avg of [4, 9, 20, 77]) expect(Math.abs(averageDice(diceForAverage(avg)) - avg)).toBeLessThanOrEqual(1);
 });
+
+describe('the Summoner', () => {
+  const summoner = sampleCharacter('summoner', 1);
+  const kit = { weapons: ['spear', 'sling'], items: ['flask', 'draught'], spells: [] };
+
+  it('calls a spirit once, and it attacks after each action', () => {
+    let s = act(parked({}, {}, summoner, kit), { type: 'power' }, always(10));
+    expect(s.hero.spirit).toBe(true);
+    expect(s.events.some(e => e.spirit)).toBe(false);
+    s = act(s, { type: 'defend' }, always(15));
+    expect(s.events.filter(e => e.kind === 'hit' && e.spirit)).toHaveLength(1);
+    expect(legalActions(s).some(a => a.type === 'power')).toBe(false);
+  });
+
+  it('has to break the guard without the spirit\'s help', () => {
+    const s = act(parked({ raised: 'signal', step: 3 }, { spirit: true }, summoner, kit), { type: 'defend' }, always(15));
+    expect(s.events.some(e => e.kind === 'douse')).toBe(false);
+  });
+});
