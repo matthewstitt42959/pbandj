@@ -78,7 +78,8 @@ ${hurt ? `- **They are too badly hurt to survive a fight now, so do not start on
 [SCENE: heal | who | some or full]${hurt ? '' : '\n[SCENE: fight | monster | name | place]'}
 
 - story: anything that is not one of the others. Use it most of the time.
-- rest: only when the party has just finished a full night's safe sleep. It heals them.
+- rest: the party slept the night. It heals them. When a player says they sleep, camp or rest for the night, let them: skip straight to the morning in this reply and use this line. Do not ask if they are sure, and do not wake them.
+- If the latest DM post ends with "✨ Rested", that night has already happened. It is morning: go on from there, with rested people, and use story.
 - heal: only when something in this reply truly heals someone: a healer, a potion, a god who answers. Their HP really goes up, so if you write that wounds close, use this line, and if you don't use it, leave the wounds. Name who, or say everyone. "some" is half their HP, "full" is all of it. A blessing is rare and always costs something. The dead come back only if you name them, and only for a terrible price.
 - Never write a line that starts with ✨. The game adds that itself when someone is healed.${hurt ? '' : `
 - fight: the battle starts now.

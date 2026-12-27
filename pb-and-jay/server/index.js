@@ -12,7 +12,7 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
-import { levelUpParty } from './levelUp.js';
+import { healedLine, levelUpParty, sleepParty } from './party.js';
 import { fightForDM, fightRoutes, healParty, partyFor, readSpells, restParty } from './fights.js';
 import { beatable, parseScene, sceneRules, tooHurt } from './scene.js';
 import { soloGuard, soloRefusal } from './solo.js';
@@ -246,8 +246,7 @@ app.post('/api/dm/respond', requireAiAuth, requireAuth, requireAiQuota(prisma), 
     // Right after a battle comes the aftermath, whatever the model says.
     const justFought = (posts ?? []).slice(-(party.length + 2)).some(p => /🎲.* against /.test(p.content));
     const healed = rest ? await restParty(prisma, party) : heal ? await healParty(prisma, party, heal) : [];
-    const note = healed.length ? `\n\n✨ ${rest ? 'Rested' : 'Healed'}: ${healed.map(c => `${c.name} ${c.hp}/${c.maxHp} HP`).join(', ')}` : '';
-    res.json({ narrative: narrative + note, facts, fight: party.length && !justFought && !tooHurt(party) ? next : null, rested: healed.length > 0, provider: provider.id });
+    res.json({ narrative: narrative + healedLine(rest ? 'Rested' : 'Healed', healed), facts, fight: party.length && !justFought && !tooHurt(party) ? next : null, rested: healed.length > 0, provider: provider.id });
   } catch (err) {
     console.error(`DM API error (${provider.id}):`, err.message);
     res.status(502).json({ error: err.message, provider: provider.id });
@@ -581,6 +580,18 @@ app.post('/api/characters/:id/assign', requireAuth, async (req, res) => {
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// A night's sleep for everyone in one campaign, for whoever runs it
+app.post('/api/campaigns/:id/sleep', requireAuth, async (req, res) => {
+  try {
+    const { status, error } = await sleepParty(prisma, req.params.id, req.authUser);
+    if (error) return res.status(status).json({ error });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Sleep error:', err.message);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 

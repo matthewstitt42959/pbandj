@@ -29,11 +29,17 @@ export function postsFrom(state, authorId) {
 /** The Wiki keeps each spell as JSON. */
 export const readSpells = entries => entries.flatMap(e => { try { return [JSON.parse(e.content)]; } catch { return []; } });
 
-/** What the AI Dungeon Master is told about a fight from the last two days, or null. */
+/** What the AI Dungeon Master is told about the fight going on, or one whose aftermath nobody has written yet. Otherwise null. */
 export async function fightForDM(prisma, campaignId) {
   if (typeof campaignId !== 'string') return null;
   const fight = await prisma.fight.findFirst({ where: { campaignId, turnAt: { gt: new Date(Date.now() - 48 * 60 * 60 * 1000) } }, orderBy: { createdAt: 'desc' } }).catch(() => null);
-  return fight ? describeFight({ ...fight.state, status: fight.status }) : null;
+  if (!fight) return null;
+  if (fight.status !== 'active') {
+    // The fight's own posts are saved within a moment of its last turn. Any DM post after that has dealt with it.
+    const since = await prisma.campaignPost.findFirst({ where: { campaignId, type: 'dm', createdAt: { gt: new Date(new Date(fight.turnAt).getTime() + 2000) } } });
+    if (since) return null;
+  }
+  return describeFight({ ...fight.state, status: fight.status });
 }
 
 /** The campaign's characters, if this person plays in it or runs it. Otherwise nobody. */

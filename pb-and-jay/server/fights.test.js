@@ -17,7 +17,7 @@ beforeEach(async () => {
     campaign: { findUnique: async ({ where }) => (where.id === campaign.id ? { ...campaign, characters } : null) },
     character: { updateMany: async ({ where, data }) => { const hit = characters.filter(c => matches(c, where)); hit.forEach(c => Object.assign(c, data)); return { count: hit.length }; } },
     wikiEntry: { findMany: async () => [{ content: 'not json' }] },
-    campaignPost: { createMany: async ({ data }) => { posts.push(...data); } },
+    campaignPost: { createMany: async ({ data }) => { posts.push(...data); }, findFirst: async ({ where }) => posts.find(p => p.type === where.type && p.createdAt > where.createdAt.gt) ?? null },
     fight: {
       findFirst: async ({ where }) => fights.filter(f => matches(f, where)).at(-1) ?? null,
       findUnique: async ({ where }) => fights.find(f => matches(f, where)) ?? null,
@@ -105,6 +105,14 @@ describe('campaign fight routes', () => {
     fights[0].turnAt = new Date(0);
     expect(await fightForDM(prisma, 'c1')).toBeNull();
     expect(await fightForDM(prisma, { not: 'c1' })).toBeNull();
+  });
+
+  it('tells the Dungeon Master about a finished fight once, not for two days', async () => {
+    await begin();
+    await call('ann', 'POST', '/stop');
+    expect(await fightForDM(prisma, 'c1')).toBeTruthy();
+    posts.push({ type: 'dm', content: 'The water settles.', createdAt: new Date(Date.now() + 5000) });
+    expect(await fightForDM(prisma, 'c1')).toBeNull();
   });
 
   it('starts the fight the story asked for: its name, its place, wounds and all, and a fair number', async () => {

@@ -15,6 +15,7 @@ import { KOFI_URL } from '../lib/support';
 import { useAuth } from '../context/AuthContext';
 import DmAssist from '../components/DmAssist';
 import { useFight } from '../components/fight/useFight';
+import Sleep from '../components/Sleep';
 import LevelUp from '../components/LevelUp';
 import FightScene from '../components/fight/FightScene';
 import FightStart from '../components/fight/FightStart';
@@ -156,7 +157,8 @@ const GameBoard = () => {
   // For AI mode: only require the current viewer's character to have posted
   // (a battle that just ended counts: the DM can carry on straight from it)
   const afterFight = Boolean(fight.fight) && !fighting && posts.length > 0 && posts.at(-1).timestamp <= new Date(fight.fight.turnAt).getTime() + 500;
-  const allHumansPosted = !myCharacter || afterFight || roundPosters.includes(myCharacter.name);
+  const slept = /✨ Rested/.test(posts.at(-1)?.content ?? '') && !fighting; // the morning can start without a post
+  const allHumansPosted = !myCharacter || afterFight || slept || roundPosters.includes(myCharacter.name);
   const playRound = async () => {
     const next = await runAiRound();
     if (next?.fight) await fight.send('', { ...next.fight, rested: false, told: true });
@@ -379,7 +381,7 @@ const GameBoard = () => {
 
           {fight.may.start && !fighting && (fightOpen
             ? <FightStart campaignId={campaign.id} busy={fight.busy} error={fight.error} send={fight.send} onClose={() => setFightOpen(false)} />
-            : <div className="fight-bar"><button type="button" className="btn btn--ghost" onClick={() => setFightOpen(true)}>⚔ Start a fight</button></div>
+            : <div className="fight-bar"><button type="button" className="btn btn--ghost" onClick={() => setFightOpen(true)}>⚔ Start a fight</button>{(isAiCampaign || isDm) && <Sleep key={campaign.id} campaignId={campaign.id} disabled={isLoadingDM} onDone={() => { refreshPosts(); setRests(n => n + 1); }} />}</div>
           )}
 
           {narrates && myCharacter && !myTurn && (
@@ -535,7 +537,7 @@ const GameBoard = () => {
                 >
                   {isLoadingDM ? 'DM is responding...'
                     : aiLocked && !aiAuthenticated ? '🔒 Unlock AI DM'
-                    : afterFight ? 'Continue the story'
+                    : afterFight || slept ? 'Continue the story'
                     : 'Get DM Response'}
                 </button>
                 {!allHumansPosted && aiAuthenticated && !isLoadingDM && (
