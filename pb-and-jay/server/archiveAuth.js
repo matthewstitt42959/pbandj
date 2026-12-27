@@ -7,6 +7,7 @@
 // Broken Archive does not check that people own the email they sign up with, so a matching
 // email alone never opens an existing PB & Jay account. It takes proof: already being signed in
 // to it, or its password, once. After that the two are linked.
+import { Buffer } from 'buffer';
 import { Router } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import bcrypt from 'bcryptjs';
