@@ -31,7 +31,7 @@ function PostEntry({ post, canEdit, onEdit, onDelete }) {
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(post.content);
   const [saving, setSaving] = useState(false);
-  const isLong = post.content.length > 280;
+  const isLong = post.content.length > 280 && !post.content.includes('🎲'); // never fold a fight away
 
   const handleSave = async () => {
     if (!editContent.trim() || editContent.trim() === post.content) {
@@ -87,7 +87,7 @@ function PostEntry({ post, canEdit, onEdit, onDelete }) {
         <>
           <div className={`log-entry__body${isLong && !expanded ? ' log-entry__body--clamped' : ''}`}>
             {post.content.split('\n').map((line, i) => (
-              <p key={i}>{line}</p>
+              <p key={i} className={line.startsWith('🎲 ') ? 'log-roll' : undefined}>{line}</p>
             ))}
           </div>
           {isLong && (

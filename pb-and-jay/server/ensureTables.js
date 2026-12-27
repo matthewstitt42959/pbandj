@@ -38,6 +38,21 @@ export const TABLES = [
     CONSTRAINT "ArchiveLink_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
   )`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "ArchiveLink_userId_key" ON "ArchiveLink"("userId")',
+  `CREATE TABLE IF NOT EXISTS "Fight" (
+    "id" TEXT NOT NULL,
+    "campaignId" TEXT NOT NULL,
+    "activeKey" TEXT,
+    "startedById" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'active',
+    "state" JSONB NOT NULL,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "turnAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Fight_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "Fight_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS "Fight_activeKey_key" ON "Fight"("activeKey")',
+  'CREATE INDEX IF NOT EXISTS "Fight_campaignId_createdAt_idx" ON "Fight"("campaignId", "createdAt")',
 ];
 
 /** Never throws: the rest of the app works without these tables. */

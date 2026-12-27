@@ -4,10 +4,10 @@
 //
 // Flow: createBattle() -> act(state, action, rng) until state.status is 'won' or 'lost'.
 // Every call returns a new state whose `events` list says what just happened, in order.
-import { getModifier, getProficiencyBonus } from '../utils/characterUtils';
-import { getCasterInfo } from './casterProgression';
-import { getLineageOptions } from './dnd2024';
-import { SPELLS } from '../../server/spellData';
+import { getModifier, getProficiencyBonus } from '../utils/characterUtils.js';
+import { getCasterInfo } from './casterProgression.js';
+import { getLineageOptions } from './dnd2024.js';
+import { SPELLS } from '../../server/spellData.js';
 
 // ── Dice ────────────────────────────────────────────────────────────────────
 const die = (sides, rng) => 1 + Math.floor(rng() * sides);
@@ -218,8 +218,8 @@ export function buildHero(character) {
   };
 }
 
-const weaponMod = (hero, w) => (w.ability === 'finesse' ? Math.max(hero.mods.str, hero.mods.dex) : hero.mods[w.ability]);
-const cantripDice = (spell, level) => {
+export const weaponMod = (hero, w) => (w.ability === 'finesse' ? Math.max(hero.mods.str, hero.mods.dex) : hero.mods[w.ability]);
+export const cantripDice = (spell, level) => {
   if (spell.level > 0) return spell.dice;
   const { n, sides } = parseDice(spell.dice);
   return `${n * (1 + (level >= 5) + (level >= 11) + (level >= 17))}d${sides}`;
@@ -362,7 +362,7 @@ export function legalActions(state) {
   if (turn.bonus && hero.powerUses > 0 && !(hero.power === 'healingWord' && slotIndex(hero, 1) < 0) && !(hero.power === 'hide' && hero.hidden)) out.push({ type: 'power' });
   return out;
 }
-const slotIndex = (hero, level) => hero.slots.findIndex((n, i) => n > 0 && i + 1 >= level);
+export const slotIndex = (hero, level) => hero.slots.findIndex((n, i) => n > 0 && i + 1 >= level);
 
 // ── Hero turn ───────────────────────────────────────────────────────────────
 export function act(prev, action, rng = Math.random) {
@@ -558,7 +558,7 @@ function study(s, rng) {
   say(s, 'study', `You study ${s.def.words.him}: ${roll} against DC 12. ${s.def.notes[unknown]}`);
 }
 
-const signed = n => (n < 0 ? `${n}` : `+${n}`);
+export const signed = n => (n < 0 ? `${n}` : `+${n}`);
 
 // ── Boss turn ───────────────────────────────────────────────────────────────
 function hurtHero(s, raw, type, source) {

@@ -14,7 +14,15 @@ import AiUnlockModal from '../components/AiUnlockModal';
 import { KOFI_URL } from '../lib/support';
 import DmAssist from '../components/DmAssist';
 import { useAuth } from '../context/AuthContext';
+import { useFight } from '../components/fight/useFight';
+import FightScene from '../components/fight/FightScene';
+import FightStart from '../components/fight/FightStart';
+import { Waiting, YourTurn } from '../components/fight/FightTurn';
 import './Gameboard.css';
+import '../components/fight/Fight.css';
+
+/** How long a finished fight stays on the screen. */
+const FIGHT_SHOWN_FOR = 24 * 60 * 60 * 1000;
 
 const TABS = [
   { id: 'stats', label: 'Stats' },
@@ -94,6 +102,7 @@ const GameBoard = () => {
     editPost,
     deletePost,
     updateCharacterStatus,
+    refreshPosts,
   } = useGame();
 
   const { user, authFetch } = useAuth();
@@ -104,13 +113,19 @@ const GameBoard = () => {
     user.characters.some(c => !c.isRetired && c.campaignId === campaign?.id)
   );
 
-  // Load real campaign characters whenever the active campaign changes
+  // Load real campaign characters whenever the active campaign changes, and again when a fight
+  // starts or ends, because fights change everyone's HP
+  const fight = useFight(user ? campaign?.id : null, () => refreshPosts());
+  const fighting = fight.fight?.status === 'active';
   useEffect(() => {
     if (!campaign?.id || !user) return;
     authFetch(`/api/campaigns/${campaign.id}/characters`)
       .then(chars => loadCampaignCharacters(chars, user.id))
       .catch(() => {});
-  }, [campaign?.id, user?.id]);
+  }, [campaign?.id, user?.id, fight.fight?.id, fight.fight?.status]);
+  const [fightOpen, setFightOpen] = useState(false);
+  const [aim, setAim] = useState(null);
+  const [hiddenFight, setHiddenFight] = useState(null); // a finished fight the player has put away
 
   // The character that belongs to the current viewer (for posting)
   const myCharacter = characters.find(c => c.isOwn) ?? null;
@@ -216,7 +231,7 @@ const GameBoard = () => {
 
   return (
     <>
-    <div className="gameboard-page">
+    <div className={`gameboard-page${fighting ? ' gameboard-page--fight' : ''}`}>
       <header className="gameboard-header">
         <div>
           <h1 className="gameboard-header__title">{campaign.name}</h1>
@@ -333,8 +348,8 @@ const GameBoard = () => {
                 >✎</Link>
               )}
               <PartyMemberHp
-                char={char}
-                isDm={isDm}
+                char={fighting && fight.fight.state.units[char.dbId] ? { ...char, hp: { current: fight.fight.state.units[char.dbId].hp, max: fight.fight.state.units[char.dbId].maxHp } } : char}
+                isDm={isDm && !fighting}
                 onApplyDelta={(dbId, newHp) => updateCharacterStatus(dbId, { hp: newHp })}
               />
             </div>
@@ -345,7 +360,30 @@ const GameBoard = () => {
 
         <section className={`encounter-log${mobileTab !== 'log' ? ' mobile-hidden' : ''}`}>
           <h3>Encounter Log</h3>
+          {fight.fight && (fighting || (hiddenFight !== fight.fight.id && Date.now() - new Date(fight.fight.turnAt).getTime() < FIGHT_SHOWN_FOR)) && (
+            <>
+              <FightScene
+                fight={fight.fight}
+                target={aim}
+                onAim={fight.may.act ? setAim : null}
+                onStop={fighting && (fight.may.run || fight.fight.startedById === user.id)
+                  ? () => { if (window.confirm('Call off this fight? Everyone keeps the HP they have now.')) fight.send('/stop'); }
+                  : null}
+              />
+              {!fighting && (
+                <div className="fight-bar">
+                  <strong>{{ won: 'You won.', lost: 'You lost this one.', stopped: 'The fight was called off.' }[fight.fight.status]}</strong>
+                  <button type="button" className="btn btn--ghost btn--xs" onClick={() => setHiddenFight(fight.fight.id)}>Put away</button>
+                </div>
+              )}
+            </>
+          )}
           <EncounterLog posts={posts} isLoading={isLoadingDM} postsReady={postsReady} postsFetchError={postsFetchError} isDm={isDm} onEdit={editPost} onDelete={deletePost} />
+
+          {fight.may.start && !fighting && (fightOpen
+            ? <FightStart campaignId={campaign.id} busy={fight.busy} error={fight.error} send={fight.send} onClose={() => setFightOpen(false)} />
+            : <div className="fight-bar"><button type="button" className="btn btn--ghost" onClick={() => setFightOpen(true)}>⚔ Start a fight</button></div>
+          )}
 
           {isDm && myCharacter && (
             <div className="post-as-toggle">
@@ -459,8 +497,12 @@ const GameBoard = () => {
           {/* Composer + Get DM Response are docked together so, on mobile, they can stick to
               the bottom of the viewport (see .composer-dock) instead of relying on the post
               list scrolling out of the way to reveal them. */}
-          <div className="composer-dock">
-            {(myCharacter || isDm) && (
+          <div className="composer-dock" hidden={fightOpen && !fighting}>
+            {fighting && (fight.may.act
+              ? <YourTurn key={fight.fight.id} {...fight} target={aim} onAim={setAim} />
+              : <Waiting {...fight} />
+            )}
+            {(myCharacter || isDm) && !(fighting && fight.may.act && postAs !== 'dm') && (
               <PostComposer
                 authorName={postAs === 'dm' ? 'DM' : myCharacter?.name}
                 appendText={postAs === 'character'
@@ -479,7 +521,7 @@ const GameBoard = () => {
               />
             )}
 
-            {isAiCampaign && playMode === 'ai' && (
+            {isAiCampaign && playMode === 'ai' && !fighting && (
               <div className="dm-response-row">
                 <button
                   className="btn btn--primary"

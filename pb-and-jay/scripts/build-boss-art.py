@@ -761,6 +761,155 @@ def called(size):
     return s.image(28)
 
 
+# ── Sea monsters: 128 x 112, facing right, cut off at the waterline ─────────
+SEA = (128, 112)
+WATER = 98
+
+
+def tube(s, pts, r1, r2, mat, n=26, **k):
+    """A tapering arm or neck along a smooth open curve."""
+    p = np.array(pts, float); p = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
+    out = [0.5 * (2 * p[i] + (p[i + 1] - p[i - 1]) * t + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t ** 2 + (3 * p[i] - p[i - 1] - 3 * p[i + 1] + p[i + 2]) * t ** 3)
+           for i in range(1, len(p) - 2) for t in np.arange(n) / n]
+    out = np.array(out + [p[-2]]); d = np.gradient(out, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-6
+    side = np.stack([-d[:, 1], d[:, 0]], 1) * np.linspace(r1, r2, len(out))[:, None]
+    s.shape(np.vstack([out + side, (out - side)[::-1]]), mat, max(r1, r2), **k)
+    return out
+
+
+def eye(s, x, y, r=2.4, colour='#ffd23c'):
+    s.ell(x, y, r + 1.3, r + 1, 'black'); s.flatshape([(x - r, y), (x, y - r * .8), (x + r, y), (x, y + r * .8)], colour, curve=True); s.dot(x - .6, y - r * .8, '#0a0610', 1.4, r * 1.6)
+
+
+def teeth(s, pts, size=4, down=True):
+    for (x, y) in pts: s.flatshape([(x - size * .42, y), (x + size * .42, y), (x, y + (size if down else -size))], '#fffdf0')
+
+
+def foam(s):
+    """Hide whatever is under the water behind a ragged line of spray."""
+    under = s.yy > WATER + 1.6 * np.sin(s.xx / 5) + 1.1 * np.sin(s.xx / 2.1)
+    s.a &= ~under
+    near = s.a & (s.yy > WATER - 5 + 1.5 * np.sin(s.xx / 3))
+    s.rgb[near] = s.rgb[near] * .35 + rgb('#bfe4ec') * .65
+    return s
+
+
+def octopus(s):
+    for pts, r in (([(40, 104), (18, 84), (10, 56), (22, 40), (31, 50)], 7), ([(56, 104), (36, 74), (38, 34), (52, 20), (60, 32)], 6)): tube(s, pts, r, 1.4, 'red', lift=-.24)
+    s.shape([(44, 104), (38, 82), (42, 58), (58, 42), (78, 42), (93, 58), (95, 82), (88, 104)], 'red', 20, curve=True)
+    for x, y, r in ((58, 56, 3), (70, 50, 2.2), (52, 70, 2.4), (80, 56, 2)): s.ell(x, y, r, r * .8, 'pink', line=False, lift=-.05)
+    s.shape([(60, 74), (74, 78), (92, 72), (92, 67), (74, 71), (62, 68)], 'red', 4, lift=-.2)
+    eye(s, 70, 78, 3.4); eye(s, 87, 76, 3)
+    for pts, r in (([(84, 106), (104, 92), (116, 66), (108, 44), (97, 50)], 8), ([(66, 108), (82, 96), (100, 98), (118, 88), (123, 74)], 7), ([(44, 108), (28, 98), (22, 82), (30, 72)], 6)):
+        path = tube(s, pts, r, 1.4, 'red', lift=.04)
+        for q in path[8::9]: s.ell(q[0] + 1, q[1] + 1, 1.7, 1.4, 'pink', line=False, lift=.12)
+
+
+def shark(s):
+    s.shape([(4, 70), (12, 46), (18, 60), (26, 74), (16, 90)], 'iron', 4, lift=-.05)
+    s.shape([(14, 80), (34, 62), (60, 52), (88, 46), (112, 50), (124, 60), (112, 68), (96, 74), (102, 84), (112, 88), (98, 98), (70, 104), (34, 98)], 'iron', 16, curve=True)
+    s.shape([(48, 56), (54, 34), (62, 22), (70, 36), (74, 52)], 'iron', 5, lift=-.02)
+    s.shape([(40, 90), (62, 84), (90, 84), (108, 89), (96, 97), (66, 104), (40, 100)], 'white', 9, curve=True, lift=-.08)
+    s.flatshape([(118, 65), (98, 70), (90, 78), (98, 88), (110, 89), (100, 81), (104, 74)], '#5a0a1c')
+    teeth(s, [(116, 65.5), (111, 67), (106, 69), (101, 71.5), (97, 75)], 5); teeth(s, [(108, 88.5), (103, 86), (99, 83)], 4.4, False)
+    for i in range(4): s.ink([(74 - i * 5, 66), (71 - i * 5, 74), (73 - i * 5, 82)], '#0e1018', 1.1)
+    s.ink([(84, 50), (90, 58)], '#dce8f0', 1); s.ink([(80, 53), (86, 60)], '#dce8f0', 1)
+    eye(s, 101, 60, 2)
+    s.shape([(58, 88), (46, 108), (72, 100), (74, 90)], 'iron', 4)
+
+
+def fishman(s):
+    s.ink([(98, 108), (112, 8)], '#6e4014', 2.6); s.shape([(109, 14), (108, 6), (114, -4), (117, 7), (115, 15)], 'iron', 2.5)
+    s.shape([(60, 34), (44, 20), (38, 38), (32, 36), (36, 54), (30, 58), (44, 72)], 'teal', 3, lift=-.1)
+    s.shape([(40, 108), (38, 76), (50, 58), (70, 56), (86, 66), (88, 84), (84, 108)], 'teal', 14, curve=True)
+    s.shape([(56, 108), (56, 82), (68, 70), (80, 80), (80, 108)], 'bone', 9, curve=True, lift=-.14)
+    for y in (82, 90): s.ink([(59, y), (68, y + 2), (78, y)], '#74605c', 1)
+    s.limb((48, 70), (36, 92), 7, 5, 'teal'); s.limb((84, 72), (101, 84), 7, 5, 'teal', lift=.03); s.limb((101, 84), (106, 68), 5, 4.5, 'teal', lift=.06)
+    for d in (-3, 0, 3): s.shape([(107, 66 + d - 1.4), (107, 66 + d + 1.4), (113, 65 + d)], 'bone', 1.4)
+    s.shape([(48, 56), (46, 38), (58, 26), (76, 28), (94, 40), (96, 46), (80, 50), (92, 56), (76, 64), (58, 64)], 'teal', 11, curve=True, lift=.04)
+    s.flatshape([(95, 46), (76, 49), (70, 54), (78, 57), (91, 56), (82, 52)], '#3a0818')
+    teeth(s, [(92, 46.5), (87, 47.5), (82, 48.5), (77, 49.5)], 4); teeth(s, [(88, 56), (83, 55.5), (78, 56)], 3.6, False)
+    eye(s, 76, 39, 3, '#ff5a3c')
+    for i in range(3): s.ink([(58 - i * 3, 46), (56 - i * 3, 54)], '#04242a', 1.1)
+
+
+def plesiosaur(s):
+    s.shape([(2, 104), (8, 86), (30, 76), (56, 78), (76, 92), (80, 106)], 'green', 14, curve=True)
+    tube(s, [(56, 100), (70, 80), (66, 52), (62, 28), (78, 14), (92, 16)], 13, 6, 'green')
+    tube(s, [(66, 100), (77, 80), (73, 54), (69, 31), (80, 20)], 4, 2, 'bone', line=False, lift=-.1)
+    s.shape([(80, 10), (92, 4), (108, 10), (122, 20), (120, 24), (104, 24), (118, 32), (104, 34), (88, 28), (80, 20)], 'green', 8, curve=True, lift=.05)
+    s.flatshape([(120, 23.5), (102, 23), (96, 26), (104, 30), (116, 31.5), (106, 27)], '#5a0a1c')
+    teeth(s, [(117, 23), (112, 23), (107, 23), (102, 23)], 4.4); teeth(s, [(113, 31), (108, 30.5), (103, 29.5)], 3.6, False)
+    eye(s, 97, 13, 2.4)
+    for x, y in ((16, 86), (28, 81), (42, 82), (59, 60), (56, 44)): s.ell(x, y, 3.4, 2.2, 'teal', line=False, lift=-.08)
+
+
+def whale(s):
+    s.shape([(2, 74), (0, 52), (12, 62), (24, 50), (24, 72), (16, 86)], 'black', 5, lift=.08)
+    s.shape([(12, 86), (28, 66), (54, 50), (86, 46), (112, 56), (125, 70), (118, 78), (100, 80), (116, 88), (100, 100), (60, 106), (24, 100)], 'black', 18, curve=True, lift=.1)
+    s.shape([(48, 56), (48, 30), (54, 10), (64, 28), (72, 50)], 'black', 6, lift=.1)
+    s.shape([(46, 104), (62, 88), (84, 84), (112, 87), (102, 98), (72, 107)], 'white', 9, curve=True)
+    s.flatshape([(90, 58), (98, 54), (107, 58), (103, 63), (94, 63)], '#f4f6fa', curve=True); s.shape([(26, 78), (40, 68), (52, 70), (44, 78), (32, 84)], 'grey', 5, curve=True, line=False)
+    s.flatshape([(121, 76), (100, 78), (92, 82), (100, 87), (113, 88), (104, 82)], '#8c1a26')
+    teeth(s, [(118, 76), (113, 77), (108, 78), (103, 79)], 4.2); teeth(s, [(110, 87.6), (105, 86.6), (100, 85.6)], 3.8, False)
+    eye(s, 105, 68, 1.6, '#ff8c3c'); s.shape([(64, 88), (52, 108), (76, 106), (80, 92)], 'black', 5, lift=.1)
+
+
+def elemental(s):
+    s.shape([(18, 108), (28, 82), (36, 58), (48, 34), (62, 14), (74, 6), (84, 16), (80, 26), (92, 42), (98, 64), (104, 86), (116, 108)], 'blue', 22, curve=True, folds=(66, -10, 26, 1.6), lift=.06)
+    tube(s, [(40, 66), (22, 58), (12, 38), (20, 24)], 10, 6, 'blue', lift=.04); tube(s, [(90, 62), (108, 64), (119, 48), (116, 32)], 11, 7, 'blue', lift=.08)
+    for x, y in ((20, 22), (116, 29)): s.ell(x, y, 8, 7, 'blue', lift=.14); s.ell(x - 1, y - 4, 5, 2.4, 'white', line=False)
+    s.shape([(58, 20), (68, 4), (82, 6), (88, 16), (78, 14), (70, 20)], 'white', 4, curve=True, lift=-.05)
+    for x in (62, 80): s.flatshape([(x - 5, 36), (x + 4, 39), (x + 3, 45), (x - 3, 44)], '#eaffff')
+    s.flatshape([(62, 56), (72, 53), (84, 56), (80, 68), (72, 72), (65, 67)], '#0a1440', curve=True)
+    for pts in ([(44, 100), (50, 80), (46, 66)], [(88, 102), (86, 86), (92, 74)], [(68, 104), (70, 90)]): s.ink(pts, '#c4e4ff', 1.6)
+
+
+def turtle(s):
+    s.shape([(0, 108), (2, 78), (18, 50), (46, 34), (72, 40), (88, 62), (92, 108)], 'brown', 22, curve=True, lift=-.02)
+    for x, y, r in ((22, 74, 11), (44, 56, 12), (66, 66, 11), (40, 86, 12), (66, 92, 11)): s.shape([(x - r, y), (x - r * .5, y - r * .8), (x + r * .5, y - r * .8), (x + r, y), (x + r * .5, y + r * .8), (x - r * .5, y + r * .8)], 'green', 6, lift=-.06)
+    for x, y in ((14, 54), (32, 38), (52, 30), (72, 38)): s.shape([(x - 5, y + 8), (x - 1, y - 10), (x + 6, y + 6)], 'bone', 3)
+    tube(s, [(78, 94), (92, 78), (100, 66)], 14, 11, 'teal')
+    s.shape([(88, 58), (94, 44), (108, 42), (122, 54), (127, 66), (121, 70), (106, 69), (118, 79), (102, 82), (90, 74)], 'teal', 11, curve=True, lift=.05)
+    s.flatshape([(124, 69), (104, 68), (98, 72), (104, 78), (116, 78.5), (107, 73)], '#e85a1c'); s.flatshape([(118, 69), (105, 69.5), (102, 72), (107, 73)], '#ffd070')
+    teeth(s, [(121, 68), (115, 68), (109, 68)], 5); eye(s, 107, 55, 3)
+    for a, b in (((92, 48), (78, 36)), ((100, 43), (92, 28))): s.limb(a, b, 3.4, 1, 'bone')
+
+
+def seamonster(kind):
+    s = Sprite(*SEA)
+    dict(octopus=octopus, shark=shark, fishman=fishman, plesiosaur=plesiosaur, whale=whale, elemental=elemental, turtle=turtle)[kind](s)
+    s.lamp(128, 60, '#ffb84a', .5, 120, 24)  # the lamp on the deck
+    return foam(s).image(40)
+
+
+def ocean():
+    """Night water, a drowned skyline far off, and the salvage barge the party stands on."""
+    W, H, F = 420, 176, 84
+    img, x, y, rng = sky(W, H, F, [0, 34, 64, 84], ('#070a1c', '#141c42', '#2c3c66', '#5a6484'), 47, 90)
+    img = glow(img, x, y, 96, 26, 74, (90, 100, 140))
+    s = Sprite(W, H); s.ell(96, 26, 11, 11, 'white', line=False, lift=.1)
+    bx = 168
+    while bx < 420:  # towers standing in the sea
+        w, h = int(rng.integers(8, 19)), int(rng.integers(10, 40)); lean = rng.uniform(-4, 4)
+        s.flatshape([(bx, F + 2), (bx + lean, F - h), (bx + w * .6 + lean, F - h + rng.uniform(-6, 5)), (bx + w + lean, F - h + 5), (bx + w, F + 2)], '#1b2342'); bx += w + int(rng.integers(2, 22))
+    for q, r in ((210, 72), (301, 66), (382, 70)): s.dot(q, r, '#ffcf70', 1.4, 1.4, glow=True)
+    n = noise(rng, (H, W), (1.2, 10)); depth = np.clip((y - F) / 90, 0, 1)
+    water = np.stack([18 + 8 * depth, 40 - 4 * depth, 74 - 14 * depth], -1) * (.6 + .85 * n)[..., None]
+    crest = (np.sin(np.maximum(y - F, 0) ** .8 * 1.9 + n * 7 + x / 40) > .87) & (y > F + 3); water[crest] += np.array([40, 62, 74]) * (1 - .4 * depth[crest])[..., None]
+    water += (np.exp(-((x - 96) / (8 + (y - F) * .28)) ** 2) * (np.sin(y * 2.1 + n * 8) > .1))[..., None] * np.array([84, 92, 108])
+    img = np.where((y >= F)[..., None], water, img)
+    # the barge
+    s.shape([(196, 128), (424, 124), (424, 180), (214, 180)], 'brown', 7, lift=-.16)
+    for yy in np.linspace(133, 172, 6): s.ink([(200 + (yy - 128) * .35, yy), (424, yy - 3)], '#1c0e0c', 1)
+    for _ in range(22): a, b = rng.uniform(214, 412), rng.integers(0, 5); s.ink([(a, 134 + b * 7.6), (a + 1, 140 + b * 7.6)], '#1c0e0c', .9)
+    s.shape([(192, 124), (424, 120), (424, 127), (194, 132)], 'iron', 3, lift=-.08)
+    for q in (214, 262, 330, 396): s.ell(q, 132, 8, 8, 'black', lift=.06); s.ell(q, 132, 3.6, 3.6, 'iron', lift=-.2)  # tyres along the side
+    s.limb((404, 126), (404, 56), 2, 1.6, 'brown'); s.limb((404, 60), (392, 58), 1.4, 1.2, 'iron'); s.ell(391, 65, 5, 6, 'orange', lift=.3); s.flatshape([(388, 63), (394, 63), (394, 68), (388, 68)], '#fff4c0')
+    img = over(img, s); img = glow(img, x, y, 391, 65, 92, (120, 74, 26))
+    return dithered(img, 96)
+
+
 GRIP = dict(stand=(48, 51), attack=(42, 47))
 
 
@@ -1004,6 +1153,8 @@ def jobs():
     for kind in ('lantern', 'mirror', 'heart', 'eye'):
         for state in ('low', 'signal', 'trap', 'dark'): yield f'guard-{kind}-{state}', guard, (kind, state)
     yield 'aura', aura, ()
+    for kind in ('octopus', 'shark', 'fishman', 'plesiosaur', 'whale', 'elemental', 'turtle'): yield f'sea-{kind}', seamonster, (kind,)
+    yield 'ocean', ocean, ()
 
 
 def draw(job):

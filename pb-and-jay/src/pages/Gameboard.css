@@ -465,6 +465,12 @@
   border-left: 3px solid #78c0e0;
 }
 
+.log-roll {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #a9afc6;
+}
+
 .log-entry--loading {
   opacity: 0.7;
 }

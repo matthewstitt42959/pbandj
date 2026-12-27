@@ -444,6 +444,8 @@ export function GameProvider({ children }) {
   // Track whether the first post fetch has completed so the log can show a loading state
   const [postsReady, setPostsReady] = useState(false);
   const [postsFetchError, setPostsFetchError] = useState(null);
+  const fetchPostsRef = useRef(null);
+  const refreshPosts = useCallback(() => fetchPostsRef.current?.(), []);
 
   // Poll for posts from the DB every 5 seconds when a real campaign is active
   useEffect(() => {
@@ -478,8 +480,9 @@ export function GameProvider({ children }) {
         });
 
     fetchPosts();
+    fetchPostsRef.current = fetchPosts;
     const interval = setInterval(fetchPosts, 5000);
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); fetchPostsRef.current = null; };
   }, [state.campaign?.id]);
 
   const startCampaign = useCallback(() => {
@@ -774,6 +777,7 @@ export function GameProvider({ children }) {
     createCompanion,
     deleteCompanion,
     loadCampaignCharacters,
+    refreshPosts,
     switchCampaign,
   };
 

@@ -123,3 +123,12 @@ Islands, so far) just gets a plain link with no token at all.
   share one of these values (cwb-foundry's `SESSION_SECRET`, for the identity
   handoff above) gets it copied into *its own* service's dashboard — still never
   written into either repo.
+
+## Campaign fights
+
+A party against real D&D monsters, played on the Game Board. Paths are inside `pb-and-jay/`.
+
+- `src/data/seaMonsters.js`: official SRD 5.1 stats, never scaled to the party. Add a monster here and draw it in `scripts/build-boss-art.py`. Keep the CC BY credit.
+- `src/data/fight.js`: the rules, as pure functions. The server runs the real fight; the browser uses the same code for the list of moves and the odds. Heroes, weapons and spells come from `bossBattle.js`.
+- `server/fights.js`: `/api/campaigns/:id/fight`. Rolls the dice, checks whose turn it is, saves the fight (`Fight` table), writes each turn as a `CampaignPost` and updates `Character.hp`. `activeKey` allows one fight per campaign; `version` makes a double tap count once.
+- The AI Dungeon Master is told the true result through `fightForDM`, so it can't invent another one.

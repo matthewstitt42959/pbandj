@@ -102,6 +102,7 @@ model Campaign {
   updatedAt    DateTime              @updatedAt
   characters   Character[]
   joinRequests CampaignJoinRequest[]
+  fights       Fight[]
 }
 
 model CampaignJoinRequest {
@@ -142,6 +143,21 @@ model BossRide {
   losses      Int       @default(0)
   ending      String?
   updatedAt   DateTime  @updatedAt
+}
+
+model Fight {
+  id          String   @id @default(cuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  activeKey   String?  @unique // the campaign's id while the fight is on, so there is only ever one
+  startedById String
+  status      String   @default("active") // active, won, lost or stopped
+  state       Json // everything src/data/fight.js needs to carry on
+  version     Int      @default(1) // goes up every turn, so two taps can't both count
+  turnAt      DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([campaignId, createdAt])
 }
 
 model Setting {

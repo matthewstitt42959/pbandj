@@ -1,0 +1,115 @@
+// @vitest-environment node
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import express from 'express';
+import { AWAY_AFTER, fightForDM, fightRoutes, postsFrom } from './fights';
+
+const scores = { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 10 };
+const hero = (id, userId, extra) => ({ id, userId, name: id, class: 'fighter', species: 'Human', level: 3, hp: 5, maxHp: 90, ac: 16, abilityScores: scores, feats: [], inventory: [], spells: [], skills: {}, campaignId: 'c1', isAiCharacter: false, ...extra });
+let campaign, characters, fights, posts, prisma, server, call;
+
+const matches = (row, where) => Object.entries(where).every(([k, v]) => (v?.gt ? row[k] > v.gt : row[k] === v));
+beforeEach(async () => {
+  campaign = { id: 'c1', isAiGame: true, dmId: 'dm', createdById: 'dm' };
+  characters = [hero('Ann', 'ann'), hero('Bot', 'dm', { isAiCharacter: true })];
+  fights = [];
+  posts = [];
+  prisma = {
+    campaign: { findUnique: async ({ where }) => (where.id === campaign.id ? { ...campaign, characters } : null) },
+    character: { updateMany: async ({ where, data }) => { characters.filter(c => matches(c, where)).forEach(c => Object.assign(c, data)); } },
+    wikiEntry: { findMany: async () => [{ content: 'not json' }] },
+    campaignPost: { createMany: async ({ data }) => { posts.push(...data); } },
+    fight: {
+      findFirst: async ({ where }) => fights.filter(f => matches(f, where)).at(-1) ?? null,
+      findUnique: async ({ where }) => fights.find(f => matches(f, where)) ?? null,
+      create: async ({ data }) => { if (data.activeKey && fights.some(f => f.activeKey === data.activeKey)) throw Object.assign(new Error('unique'), { code: 'P2002' }); const f = { id: `f${fights.length}`, version: 1, createdAt: new Date(), ...data }; fights.push(f); return { ...f }; },
+      updateMany: async ({ where, data }) => { const hit = fights.filter(f => matches(f, where)); hit.forEach(f => Object.assign(f, data)); return { count: hit.length }; },
+    },
+    $transaction: fn => fn(prisma),
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.authUser = { id: req.headers['x-user'], role: req.headers['x-role'] ?? 'PLAYER' }; next(); });
+  app.use('/api/campaigns/:id/fight', fightRoutes(prisma));
+  await new Promise(done => { server = app.listen(0, done); });
+  call = async (user, method, path = '', body, role) => {
+    const res = await fetch(`http://localhost:${server.address().port}/api/campaigns/c1/fight${path}`, { method, headers: { 'content-type': 'application/json', 'x-user': user, ...(role && { 'x-role': role }) }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+});
+afterEach(() => new Promise(done => { server.close(done); }));
+
+const begin = () => call('ann', 'POST', '', { monster: 'giantOctopus', count: 1 });
+const hit = version => ({ version, action: { type: 'attack', id: fights[0].state.units.Ann.weapons[0], target: 'm1' } });
+
+describe('campaign fight routes', () => {
+  it('lets a player start one in an AI campaign, rested, and writes it into the log', async () => {
+    const { status, body } = await begin();
+    expect(status).toBe(201);
+    expect(body.may).toMatchObject({ act: true, start: true, run: false });
+    expect(body.fight.state.units.Ann.maxHp).toBe(90);
+    expect(posts[0]).toMatchObject({ author: 'DM', type: 'dm' });
+    expect(posts[0].content).toMatch(/Initiative/);
+    expect((await begin()).status).toBe(409);
+  });
+
+  it('keeps fights to the DM when a person runs the campaign', async () => {
+    campaign.isAiGame = false;
+    expect((await begin()).status).toBe(403);
+    expect((await call('dm', 'POST', '', { monster: 'giantOctopus', count: 1 }, 'DM')).status).toBe(201);
+    expect((await call('other', 'POST', '', { monster: 'giantOctopus', count: 1 }, 'DM')).status).toBe(403);
+  });
+
+  it('turns away outsiders and bad requests', async () => {
+    expect((await call('stranger', 'POST', '', { monster: 'giantOctopus', count: 1 })).status).toBe(403);
+    for (const body of [{ monster: 'constructor', count: 1 }, { monster: 'giantOctopus', count: 99 }, { monster: 'giantOctopus', count: 1.5 }, {}]) expect((await call('ann', 'POST', '', body)).status).toBe(400);
+    characters[0].hp = 0;
+    characters[1].hp = 0;
+    expect((await call('ann', 'POST', '', { monster: 'giantOctopus', count: 1, rested: false })).status).toBe(400);
+  });
+
+  it('plays a turn once, saves HP, and posts it in the player\'s name', async () => {
+    await begin();
+    const n = posts.length;
+    const [a, b] = await Promise.all([call('ann', 'POST', '/turn', { ...hit(1), words: ' For the boat! ' }), call('ann', 'POST', '/turn', hit(1))]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(posts[n]).toMatchObject({ author: 'Ann', type: 'player', authorId: 'ann' });
+    expect(posts.filter(p => p.author === 'Ann')).toHaveLength(1);
+    expect(characters[0].hp).toBe(fights[0].state.units.Ann.hp || 1);
+    expect(fights[0].version).toBe(2);
+  });
+
+  it('gives nobody else your turn until you have been away a long time', async () => {
+    characters.push(hero('Cat', 'cat'));
+    await begin();
+    const mine = fights[0].state.order[fights[0].state.turn] === 'Ann' ? 'ann' : 'cat';
+    const other = mine === 'ann' ? 'cat' : 'ann';
+    expect((await call(other, 'POST', '/turn', hit(1))).status).toBe(403);
+    expect((await call(other, 'POST', '/cover', { version: 1 })).status).toBe(403);
+    fights[0].turnAt = new Date(Date.now() - AWAY_AFTER - 1000);
+    expect((await call('stranger', 'POST', '/cover', { version: 1 })).status).toBe(403);
+    expect((await call(other, 'POST', '/cover', { version: 1 })).status).toBe(200);
+  });
+
+  it('can be called off by whoever started it', async () => {
+    await begin();
+    expect((await call('stranger', 'POST', '/stop')).status).toBe(403);
+    expect((await call('ann', 'POST', '/stop')).body.fight.status).toBe('stopped');
+    expect((await call('ann', 'POST', '/turn', hit(1))).status).toBe(409);
+    expect((await begin()).status).toBe(201);
+  });
+
+  it('tells the AI Dungeon Master what really happened', async () => {
+    expect(await fightForDM(prisma, 'c1')).toBeNull();
+    await begin();
+    expect(await fightForDM(prisma, 'c1')).toMatch(/Giant Octopus: still going.*Ann \d+\/90 HP/);
+    fights[0].turnAt = new Date(0);
+    expect(await fightForDM(prisma, 'c1')).toBeNull();
+    expect(await fightForDM(prisma, { not: 'c1' })).toBeNull();
+  });
+
+  it('joins what the monsters do into one post', () => {
+    const units = { m1: { kind: 'monster' }, a: { kind: 'hero', name: 'Ann', ownerId: 'ann' } };
+    const made = postsFrom({ units, beats: [{ by: null, lines: ['one'] }, { by: 'm1', lines: ['two'] }, { by: 'a', words: 'Ha!', lines: ['three'] }, { by: 'm1', lines: [] }] }, 'ann');
+    expect(made.map(p => p.content)).toEqual(['one\n\ntwo', 'Ha!\n\nthree']);
+  });
+});

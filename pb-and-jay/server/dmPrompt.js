@@ -18,7 +18,7 @@ function describeCharacter(c) {
   return `${c.name} (${c.pronouns || 'they/them'}, ${bits})${extras ? `\n  ${extras}` : ''}`;
 }
 
-export function buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries }) {
+export function buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight }) {
   const characterSummary = characters
     .map(describeCharacter)
     .join('\n');
@@ -53,7 +53,11 @@ ${characterSummary}
 WORLD FACTS (established this session):
 ${facts}
 ${wiki ? `\nWORLD WIKI (persistent lore — always true):\n${wiki}` : ''}
-
+${fight ? `
+LATEST FIGHT (played out with real dice; these numbers are fact):
+${fight}
+Never change who was hit, hurt, killed or saved, and never invent extra attacks or damage. Show what it cost them: wounds, fear, who nearly died, what the water took. If it is still going, do not decide how it ends.
+` : ''}
 RECENT POSTS:
 ${recentPosts || 'Game just started.'}
 

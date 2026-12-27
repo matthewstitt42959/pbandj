@@ -12,6 +12,7 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
+import { fightForDM, fightRoutes } from './fights.js';
 import { archiveAuthRoutes } from './archiveAuth.js';
 import { ensureTables } from './ensureTables.js';
 import bcrypt from 'bcryptjs';
@@ -229,8 +230,9 @@ app.post('/api/dm/respond', requireAiAuth, requireAuth, requireAiQuota(prisma), 
 
   try {
     const wikiEntries = await prisma.wikiEntry.findMany({ orderBy: [{ category: 'asc' }, { title: 'asc' }] });
+    const fight = await fightForDM(prisma, campaign?.id);
     const { raw } = await provider.generateDMResponse({
-      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries }),
+      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight }),
       userPrompt: buildUserPrompt(posts),
     });
 
@@ -1718,6 +1720,7 @@ app.delete('/api/wiki/:id', requireAuth, requireDM, async (req, res) => {
 
 // --- Spells (stored as WikiEntry with category "Spells") ---
 app.use('/api/bosses', requireAuth, bossRoutes(prisma));
+app.use('/api/campaigns/:id/fight', requireAuth, fightRoutes(prisma));
 
 app.get('/api/spells', requireAuth, async (req, res) => {
   const entries = await prisma.wikiEntry.findMany({
