@@ -375,12 +375,12 @@ const DmPage = () => {
   const currentLevel = characters[0]?.level ?? 1;
 
   const handleLevelUp = async () => {
-    if (!window.confirm(`Level up the entire party from ${currentLevel} → ${currentLevel + 1}? This cannot be undone.`)) return;
+    if (!window.confirm(`Level up everyone in this campaign from ${currentLevel} → ${currentLevel + 1}? This cannot be undone.`)) return;
     setLeveling(true);
     setLevelMsg('');
     try {
       // Level up DB characters (human players)
-      await authFetch('/api/campaign/levelup', { method: 'POST' });
+      await authFetch(`/api/campaigns/${campaign.id}/levelup`, { method: 'POST' });
       // Level up all characters in game state (human + AI companions)
       levelUpParty();
       setLevelMsg(`Party leveled up to ${currentLevel + 1}!`);
@@ -460,7 +460,7 @@ const DmPage = () => {
                 {levelMsg}
               </p>
             )}
-            <button className="btn btn--primary" onClick={handleLevelUp} disabled={leveling}>
+            <button className="btn btn--primary" onClick={handleLevelUp} disabled={leveling || !campaign?.id}>
               {leveling ? 'Leveling up...' : `Level Up Party → ${currentLevel + 1}`}
             </button>
             <p className="dm-level-hint">

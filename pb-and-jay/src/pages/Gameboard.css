@@ -1302,3 +1302,37 @@
   margin: 0.8rem 1.2rem 1rem;
   min-height: 48px;
 }
+
+.level-up {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+  color: #c9cde0;
+}
+
+.level-up .btn {
+  width: 100%;
+  min-height: 44px;
+}
+
+.level-up ul {
+  list-style: none;
+  margin: 0.6rem 0;
+  padding: 0;
+}
+
+.level-up li {
+  padding: 0.15rem 0;
+}
+
+.level-up p {
+  margin: 0;
+}
+
+.level-up a {
+  color: #78c0e0;
+}
+
+.level-up .level-up__error {
+  margin-top: 0.5rem;
+  color: #ff8a80;
+}

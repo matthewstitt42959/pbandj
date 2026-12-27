@@ -15,6 +15,7 @@ import { KOFI_URL } from '../lib/support';
 import { useAuth } from '../context/AuthContext';
 import DmAssist from '../components/DmAssist';
 import { useFight } from '../components/fight/useFight';
+import LevelUp from '../components/LevelUp';
 import FightScene from '../components/fight/FightScene';
 import FightStart from '../components/fight/FightStart';
 import { Waiting, YourTurn } from '../components/fight/FightTurn';
@@ -347,6 +348,8 @@ const GameBoard = () => {
               />
             </div>
           ))}
+
+          {(isAiCampaign || isDm) && !fighting && characters.length > 0 && <LevelUp key={campaign.id} campaignId={campaign.id} me={myCharacter} onDone={() => setRests(n => n + 1)} />}
 
           <DiceRoller onRollResult={handleDiceRoll} />
         </aside>

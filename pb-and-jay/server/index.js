@@ -12,6 +12,7 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
+import { levelUpParty } from './levelUp.js';
 import { fightForDM, fightRoutes, healParty, partyFor, readSpells, restParty } from './fights.js';
 import { beatable, parseScene, sceneRules, tooHurt } from './scene.js';
 import { soloGuard, soloRefusal } from './solo.js';
@@ -583,38 +584,15 @@ app.post('/api/characters/:id/assign', requireAuth, async (req, res) => {
   }
 });
 
-const HIT_DICE = {
-  barbarian: 12, fighter: 10, paladin: 10, ranger: 10,
-  monk: 8, cleric: 8, druid: 8, rogue: 8, warlock: 8, bard: 8,
-  sorcerer: 6, wizard: 6,
-};
-function serverHitDie(cls) { return HIT_DICE[cls?.toLowerCase()] ?? 8; }
-
-// DM-only: level up all characters currently assigned to the campaign
-app.post('/api/campaign/levelup', requireAuth, async (req, res) => {
-  if (req.authUser.role === 'PLAYER') {
-    return res.status(403).json({ error: 'DM access required' });
-  }
+// Level up everyone in one campaign, for whoever runs it
+app.post('/api/campaigns/:id/levelup', requireAuth, async (req, res) => {
   try {
-    const assigned = await prisma.character.findMany({
-      where: { campaignId: { not: null }, isRetired: false },
-    });
-    const updates = await Promise.all(
-      assigned.map(async (char) => {
-        const hitDie = serverHitDie(char.class);
-        const conScore = char.abilityScores?.con ?? 10;
-        const conMod = Math.floor((conScore - 10) / 2);
-        const gain = Math.max(1, Math.floor(hitDie / 2) + 1 + conMod);
-        return prisma.character.update({
-          where: { id: char.id },
-          data: { level: char.level + 1, maxHp: char.maxHp + gain, hp: char.hp + gain },
-        });
-      })
-    );
-    res.json({ leveled: updates.length, characters: updates });
+    const { status, error, party } = await levelUpParty(prisma, req.params.id, req.authUser);
+    if (error) return res.status(status).json({ error });
+    res.json({ party });
   } catch (err) {
     console.error('Level up error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
