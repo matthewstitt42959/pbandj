@@ -32,20 +32,26 @@ export function sampleCharacter(cls, level = 1) {
   };
 }
 
+const bestSummon = opts => opts.spells.filter(s => s.summon).sort((a, b) => b.level - a.level)[0];
+
+/** The ways of playing worth measuring for this character: 'caller' is an expert who opens with a summoning spell. */
+export const approaches = character => ['expert', 'naive', ...(bestSummon(availableLoadout(character)) ? ['caller'] : [])];
+
 export function playOut(character, skill, rng, bossHp, foe = CONDUCTOR) {
   const opts = availableLoadout(character);
+  const summon = skill === 'caller' ? bestSummon(opts) : null;
   const byDamage = [...opts.weapons].sort((a, b) => averageDice(WEAPONS[b].dice) - averageDice(WEAPONS[a].dice));
-  const spellRank = [...opts.spells].sort((a, b) => b.level - a.level || averageDice(b.dice) - averageDice(a.dice));
+  const spellRank = opts.spells.filter(s => !s.summon).sort((a, b) => b.level - a.level || averageDice(b.dice) - averageDice(a.dice));
   const cantrip = spellRank.find(s => s.level === 0);
-  const nuke = spellRank.find(s => s.level > 0 && (s.half || !s.save)) ?? cantrip;
-  const expert = skill === 'expert';
+  const nuke = summon ? cantrip : spellRank.find(s => s.level > 0 && (s.half || !s.save)) ?? cantrip;
+  const expert = skill === 'expert' || skill === 'caller';
   const breaks = id => breaksGuard(WEAPONS[id], foe);
   const breaker = byDamage.find(breaks);
   const plain = byDamage.find(id => !breaks(id));
   const breakSpell = spellRank.find(s => breaksGuard(s, foe));
   const weapons = expert ? [plain, breaker ?? byDamage.find(id => id !== plain)] : byDamage.slice(0, 2);
   let state = createBattle(character, {
-    weapons, spells: (expert && !breaker && breakSpell ? [breakSpell.name, cantrip.name] : [nuke?.name, cantrip?.name]).filter(Boolean),
+    weapons, spells: (summon ? [summon.name, cantrip?.name] : expert && !breaker && breakSpell ? [breakSpell.name, cantrip?.name] : [nuke?.name, cantrip?.name]).filter(Boolean),
     items: expert ? ['flask', 'draught'] : ['draught', 'shot'],
   }, rng, { bossHp, boss: foe });
 
@@ -57,6 +63,7 @@ export function playOut(character, skill, rng, bossHp, foe = CONDUCTOR) {
     const healing = ['secondWind', 'layOnHands', 'healingWord'].includes(hero.power);
     let move = null;
     if (can('power') && (healing ? hurt : true)) move = can('power');
+    if (!move && summon) move = can('spell', summon.name);
     if (!move && hurt) move = can('item', 'draught');
     if (!move && expert && boss.raised === 'signal') move = can('item', 'flask') ?? (breaker ? can('attack', breaker) : breakSpell && can('spell', breakSpell.name));
     if (!move && skill === 'careful' && boss.raised) move = can('defend');
@@ -67,7 +74,7 @@ export function playOut(character, skill, rng, bossHp, foe = CONDUCTOR) {
       const slotsLeft = nuke ? hero.slots.reduce((n, c, i) => n + (i + 1 >= nuke.level ? c : 0), 0) : 0;
       const useCantrip = expert && slotsLeft < 5 && boss.open === 0;
       const trapSafe = !(expert && boss.raised === 'trap');
-      if (caster) move = (trapSafe && !useCantrip && can('spell', nuke?.name)) || can('spell', cantrip?.name);
+      if (caster) move = (trapSafe && !useCantrip && nuke && can('spell', nuke.name)) || (cantrip && can('spell', cantrip.name));
       if (!caster || !move) move = can('attack', weapons[0]);
     }
     state = act(state, move, rng);
@@ -93,12 +100,13 @@ export function winRate(character, skill, runs, bossHp, seed = 1, foe = CONDUCTO
  */
 export function tuneBossHp(character, foe = CONDUCTOR, runs = 100) {
   const base = baselineDamage(character);
+  const ways = approaches(character);
   let low = base;
   let high = base * 20;
   for (let i = 0; i < 7; i++) {
     const mid = (low + high) / 2;
     // Whichever approach does best sets the bar, so brute force never beats reading the tells.
-    const best = Math.max(...['expert', 'naive'].map(k => winRate(character, k, runs, Math.round(mid), 7 + i, foe).wins));
+    const best = Math.max(...ways.map(k => winRate(character, k, runs, Math.round(mid), 7 + i, foe).wins));
     if (best > foe.winRate) low = mid;
     else high = mid;
   }

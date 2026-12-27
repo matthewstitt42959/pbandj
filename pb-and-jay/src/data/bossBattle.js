@@ -120,40 +120,52 @@ export const POWERS = {
   ward: { name: 'Ward', text: 'Bonus action. Gain temporary HP that soaks damage first.' },
 };
 
-// Spells whose damage can't be read straight off the first "NdN type damage" in their text.
-const SPELL_OVERRIDES = {
-  'Force Darts': { dice: '3d4+3', auto: true },
-  'Triple Ember': { rays: 3 },
-  Hailfall: { dice: '7d6', type: 'cold' },
-  'Pillar of Fire': { dice: '8d6', type: 'fire' },
-  'Mark the Doomed': null, // a curse, not a strike
-};
+const DAMAGE = /(\d+)d(\d+)(?:\s*\+\s*(\d+))? (acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder|bludgeoning|piercing|slashing)(?= damage| and \d+d\d+ \w+ damage)/gi;
+const COUNTS = { two: 2, three: 3, four: 4, five: 5 };
+// What each size of summoned spirit hits for, every turn.
+const SPIRITS = { small: '1d8', medium: '2d6', large: '3d6', huge: '4d6', mighty: '5d6' };
 
-/** Turn a wiki spell into something the battle can cast, or null if it does no direct damage. */
+/**
+ * Turn a spell-book entry into something the battle can cast, or null if it does no direct
+ * damage and summons nothing. Everything is read from the entry's own text, so spells
+ * written or edited in the wiki work too.
+ */
 export function toBattleSpell(spell) {
-  const override = SPELL_OVERRIDES[spell.name];
-  if (override === null) return null;
-  if (override?.auto) return { name: spell.name, level: spell.level, type: 'force', save: null, half: false, ...override };
-  const dmg = /(\d+d\d+)(?:\s*\+\s*\d+)? (acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder|bludgeoning|piercing|slashing) damage/i.exec(spell.description);
-  if (!dmg) return null;
-  const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) sav(?:e|ing)/i.exec(spell.description);
-  const attack = /spell attack/i.test(spell.description);
-  if (!save && !attack) return null;
-  return {
-    name: spell.name,
-    level: spell.level,
-    dice: dmg[1],
-    type: dmg[2].toLowerCase(),
-    save: attack ? null : save[1].slice(0, 3).toLowerCase(),
-    half: /half (?:as much|damage|on)/i.test(spell.description),
-    ...override,
-  };
+  const text = typeof spell.description === 'string' ? spell.description : '';
+  if (!spell.name || !Number.isInteger(spell.level) || spell.level < 0 || spell.level > 9) return null;
+  const base = { name: spell.name, level: spell.level, save: null, half: false };
+
+  const size = /\b(?:pull|summon|conjure)\b[^.]*?\b(small|medium|large|huge|mighty)\b[^.]*?\bspirit/i.exec(text)?.[1].toLowerCase();
+  if (size) return { ...base, summon: size, dice: SPIRITS[size], type: 'force' };
+
+  if (/damage from your attacks/i.test(text)) return null; // a curse, not a strike
+  const parts = [...text.matchAll(DAMAGE)].map(m => ({ n: +m[1], sides: +m[2], plus: +(m[3] ?? 0), type: m[4].toLowerCase(), end: m.index + m[0].length, at: m.index }));
+  const first = parts[0];
+  if (!first || first.n < 1 || first.n > 40 || first.sides < 2 || first.sides > 20) return null;
+  const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) sav(?:e|ing)/i.exec(text);
+  const attack = /spell attack/i.test(text);
+  const auto = /unerring|(?:never|cannot|can't) miss/i.test(text);
+  if (!save && !attack && !auto) return null;
+
+  const count = COUNTS[/\b(two|three|four|five)\b[^.]*?\b(?:rays|darts|beams|bolts)\b/i.exec(text)?.[1].toLowerCase()] ?? 1;
+  let { type } = first;
+  let dice = `${first.n}d${first.sides}${first.plus ? `+${first.plus}` : ''}`;
+  const second = parts[1];
+  if (second && second.at - first.end <= 5 && second.n <= 40) { // "2d8 bludgeoning and 4d6 cold damage"
+    const [a, b] = [first, second].map(d => d.n * (d.sides + 1) / 2 + d.plus);
+    if (b > a) type = second.type;
+    dice = diceForAverage(a + b);
+  }
+  if (auto) return { ...base, auto: true, type, dice: `${first.n * count}d${first.sides}${first.plus ? `+${first.plus * count}` : ''}` };
+  return { ...base, dice, type, save: attack ? null : save[1].slice(0, 3).toLowerCase(), half: /half (?:as much|damage|on)/i.test(text), ...(attack && count > 1 && { rays: count }) };
 }
 
-const FALLBACK_CANTRIP = { name: 'Rift Spark', level: 0, dice: '1d8', type: 'force', save: null, half: false };
 const MARTIAL = ['barbarian', 'fighter', 'paladin', 'ranger', 'monk'];
 
-/** What this character is allowed to choose from before the fight. */
+/**
+ * What this character is allowed to choose from before the fight. `character.spellbook` is the
+ * live spell list from the wiki; without one the built-in list is used.
+ */
 export function availableLoadout(character) {
   const cls = (character.class || '').toLowerCase();
   const kit = CLASS_KITS[cls] ?? CLASS_KITS.fighter;
@@ -161,9 +173,15 @@ export function availableLoadout(character) {
   if (kit.cast) {
     const known = (Array.isArray(character.spells) ? character.spells : []).map(s => (typeof s === 'string' ? s : s?.name));
     const slots = slotsFor(cls, character.level);
-    spells = SPELLS.filter(s => known.includes(s.name)).map(toBattleSpell).filter(Boolean)
+    const book = character.spellbook ?? SPELLS;
+    spells = book.filter(s => known.includes(s.name)).map(toBattleSpell).filter(Boolean)
       .filter(s => s.level === 0 || slots.some((n, i) => n > 0 && i + 1 >= s.level));
-    if (!spells.some(s => s.level === 0)) spells = [FALLBACK_CANTRIP, ...spells];
+    if (!spells.some(s => s.level === 0)) {
+      // Nobody with magic goes in without a cantrip: borrow their class's best one from the book.
+      const [borrowed] = book.filter(s => s.level === 0 && s.classes?.some(c => c.toLowerCase() === cls)).map(toBattleSpell).filter(Boolean)
+        .sort((a, b) => Boolean(a.save) - Boolean(b.save) || averageDice(b.dice) - averageDice(a.dice));
+      if (borrowed) spells = [borrowed, ...spells];
+    }
   }
   return { weapons: kit.weapons, items: Object.keys(ITEMS), spells, power: kit.power };
 }
@@ -337,7 +355,7 @@ export function legalActions(state) {
   const { hero, turn } = state;
   const out = [
     ...hero.weapons.map(id => ({ type: 'attack', id })),
-    ...(hero.raging ? [] : hero.spells.filter(s => s.level === 0 || slotIndex(hero, s.level) >= 0).map(s => ({ type: 'spell', id: s.name }))),
+    ...(hero.raging ? [] : hero.spells.filter(s => (s.level === 0 || slotIndex(hero, s.level) >= 0) && hero.called?.name !== s.name).map(s => ({ type: 'spell', id: s.name }))),
     { type: 'defend' }, { type: 'study' },
     ...hero.items.filter(id => !ITEMS[id].passive && (!ITEMS[id].bonus || turn.bonus)).map(id => ({ type: 'item', id })),
   ];
@@ -374,7 +392,8 @@ export function act(prev, action, rng = Math.random) {
     else say(s, 'miss', s.def.text.flaskEarly);
   }
 
-  if (hero.spirit && s.boss.hp > 0 && hero.hp > 0) spiritStrike(s, rng);
+  if (hero.spirit) spiritStrike(s, { by: 'bound', lead: 'Your spirit', dice: cantripDice({ level: 0, dice: '1d6' }, hero.level) }, rng);
+  if (hero.called) spiritStrike(s, { by: 'called', lead: `The ${hero.called.size} spirit`, dice: hero.called.dice }, rng);
   settle(s);
   if (s.status !== 'player') return s;
   if (hero.extraActions) { hero.extraActions = 0; return s; }
@@ -458,21 +477,27 @@ function strike(s, w, rng) {
   hurtBoss(s, Math.max(1, dmg), w, `${w.name}: ${roll}${signed(bonus)} = ${roll + bonus}. ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
 }
 
-/** The Summoner's spirit. Force damage, so it never breaks a guard for you. */
-function spiritStrike(s, rng) {
+/** One attack from a summoned spirit. Spirits never break a guard for you. */
+function spiritStrike(s, { by, lead: who, dice }, rng) {
   const { hero, boss } = s;
-  const tool = { type: 'force', spirit: true };
+  if (boss.hp <= 0 || hero.hp <= 0) return;
+  const tool = { type: 'force', spirit: by };
   const bonus = hero.prof + hero.mods[hero.cast];
   const roll = d20(0, rng);
   const crit = roll === 20;
-  const lead = `Your spirit: ${roll}${signed(bonus)} = ${roll + bonus}.`;
-  if (roll === 1 || (!crit && roll + bonus < boss.ac)) { say(s, 'miss', `${lead} Miss.`, { spirit: true }); return; }
-  hurtBoss(s, rollDice(cantripDice({ level: 0, dice: '1d6' }, hero.level), rng, { crit }), tool, `${lead} ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
+  const lead = `${who}: ${roll}${signed(bonus)} = ${roll + bonus}.`;
+  if (roll === 1 || (!crit && roll + bonus < boss.ac)) { say(s, 'miss', `${lead} Miss.`, { spirit: by }); return; }
+  hurtBoss(s, rollDice(dice, rng, { crit }), tool, `${lead} ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
 }
 
 function castSpell(s, spell, rng) {
   const { hero, boss } = s;
   if (spell.level > 0) hero.slots[slotIndex(hero, spell.level)] -= 1;
+  if (spell.summon) {
+    hero.called = { name: spell.name, size: spell.summon, dice: spell.dice };
+    say(s, 'buff', `${spell.name}: the seam tears and a ${spell.summon} spirit climbs through.`);
+    return;
+  }
   const mod = hero.mods[hero.cast];
   const dice = cantripDice(spell, hero.level);
   const mark = crit => (hero.marked ? rollDice('1d6', rng, { crit }) : 0);

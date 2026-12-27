@@ -20,8 +20,10 @@ export default function BossBattlePage() {
 
   useEffect(() => {
     let live = true;
-    authFetch('/api/characters')
-      .then(all => { if (live) setCharacters(all.filter(c => !c.isRetired)); })
+    // The live spell book, so wiki edits count. If it can't be had, the battle uses the built-in list.
+    const book = authFetch('/api/spells').catch(() => []);
+    Promise.all([authFetch('/api/characters'), book])
+      .then(([all, spells]) => { if (live) setCharacters(all.filter(c => !c.isRetired).map(c => (spells?.length ? { ...c, spellbook: spells } : c))); })
       .catch(err => { if (live) setError(err.message); });
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

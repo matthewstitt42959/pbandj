@@ -180,7 +180,7 @@ function Equip({ character, boss, record, onStart, onSwap, onLeave, leaveLabel }
       <div className="bb-equip">
         {group('weapons', 'Weapons', options.weapons.map(id => ({ id, art: ART[`icon-${id}`], name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}${WEAPONS[id].twoHanded ? ', two-handed' : WEAPONS[id].light ? ', light' : ''}` })))}
         {group('items', 'Items', options.items.map(id => ({ id, name: itemInfo(id, boss).name, text: itemInfo(id, boss).text })))}
-        {group('spells', 'Spells', options.spells.map(s => ({ id: s.name, name: s.name, text: `${s.rays ? `${s.rays} x ` : ''}${s.dice} ${s.type}, ${s.level ? `level ${s.level}` : 'cantrip'}` })))}
+        {group('spells', 'Spells', options.spells.map(s => ({ id: s.name, name: s.name, text: `${s.summon ? `Calls a ${s.summon} spirit that hits for ` : s.rays ? `${s.rays} x ` : ''}${s.dice} ${s.type}${s.summon ? ' each turn' : ''}, ${s.level ? `level ${s.level}` : 'cantrip'}` })))}
       </div>
       <p className="bb-lede bb-lede--dim">Class power: <strong>{POWERS[options.power].name}</strong>. {POWERS[options.power].text}</p>
       <div className="bb-row">
@@ -317,7 +317,8 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
         </div>
         <div className={`bb-hero${active?.kind === 'hurt' ? ' bb-hit' : ''}`}>
           <Hero cls={hero.cls} weapon={held} pose={pose} name={hero.name} />
-          {hero.spirit && heroHp > 0 && <img className={`bb-spirit${active?.spirit ? ' bb-spirit--strike' : ''}`} src={ART.spirit} alt="Your spirit" />}
+          {hero.called && heroHp > 0 && <img className={`bb-spirit${active?.spirit === 'called' ? ' bb-spirit--strike' : ''}`} src={ART[`called-${hero.called.size}`]} alt={`A ${hero.called.size} spirit`} />}
+          {hero.spirit && heroHp > 0 && <img className={`bb-spirit${active?.spirit === 'bound' ? ' bb-spirit--strike' : ''}`} src={ART.spirit} alt="Your spirit" />}
           {active?.kind === 'hurt' && <Impact key={`i${fresh}`} type={active.text.match(/(\w+) damage/)?.[1]} />}
           {(active?.kind === 'hurt' || active?.kind === 'heal') && <span key={fresh} className={`bb-pop bb-pop--${active.kind}`}>{active.amount}</span>}
         </div>
@@ -367,7 +368,7 @@ function Menu({ state, disabled, onChoose }) {
   const uses = Number.isFinite(hero.powerUses) ? ` x${hero.powerUses}` : '';
   const entries = [
     ...hero.weapons.map(id => ({ type: 'attack', id, name: WEAPONS[id].name, text: `${hero.attacks > 1 ? `${hero.attacks} x ` : ''}${WEAPONS[id].dice} ${WEAPONS[id].type}` })),
-    ...hero.spells.map(s => ({ type: 'spell', id: s.name, name: s.name, text: `${s.type}${s.level ? ', uses a slot' : ''}` })),
+    ...hero.spells.map(s => ({ type: 'spell', id: s.name, name: s.name, text: `${s.summon ? `calls a ${s.summon} spirit` : s.type}${s.level ? ', uses a slot' : ''}` })),
     { type: 'defend', name: 'Defend', text: 'Dodge until your next turn' },
     { type: 'study', name: 'Study', text: 'Spend the turn looking for a weakness' },
     { type: 'power', name: POWERS[hero.power].name + uses, text: POWERS[hero.power].text },

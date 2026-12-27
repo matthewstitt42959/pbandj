@@ -45,6 +45,11 @@ simulated play wins about 45% of the time. The pixel art in
 `conductor-*.webp` files to use other boss artwork. Fights never write to the saved character;
 attempts and discovered notes are kept in `localStorage`.
 
+Spells come from the live spell book (`/api/spells`, the wiki's Spells category), falling back
+to `server/spellData.js` if it can't be loaded. `toBattleSpell` reads each description: dice and
+a damage type plus a save, a spell attack or "unerring"; or "pull/summon a Small/Medium/Large/
+Huge/mighty ... spirit" for a summon. Anything else has no effect in a fight and isn't offered.
+
 Players can make their own bosses. A boss is saved as a small recipe (names, look, guard,
 style, damage types), never as stats: `server/bossRecipe.js` lists every allowed choice and
 checks what comes in, and `src/data/bossForge.js` turns a recipe into the same shape as

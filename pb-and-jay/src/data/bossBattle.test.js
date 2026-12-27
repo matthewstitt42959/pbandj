@@ -46,6 +46,32 @@ describe('loadout', () => {
   });
 });
 
+describe('the live spell book', () => {
+  const wizard = { ...sampleCharacter('wizard', 3), spells: ['Frost Needle', 'Old Ink'] };
+  const book = [
+    ...SPELLS.map(s => (s.name === 'Frost Needle' ? { ...s, description: s.description.replace('1d8', '1d10') } : s)),
+    { name: 'Old Ink', level: 1, classes: ['Wizard'], description: 'Two bolts of ink. Make a ranged spell attack for each; a hit deals 1d6 psychic damage.' },
+  ];
+  it('uses spells as the wiki has them, including new ones', () => {
+    const { spells } = availableLoadout({ ...wizard, spellbook: book });
+    expect(spells.find(s => s.name === 'Frost Needle').dice).toBe('1d10');
+    expect(spells.find(s => s.name === 'Old Ink')).toMatchObject({ rays: 2, dice: '1d6', type: 'psychic' });
+    expect(availableLoadout(wizard).spells.map(s => s.name)).toEqual(['Frost Needle']);
+  });
+  it('lends a caster without a cantrip a real one from the book', () => {
+    for (const c of ['bard', 'cleric', 'druid', 'sorcerer', 'wizard', 'warlock', 'summoner', 'tinker']) {
+      const { spells } = availableLoadout({ ...sampleCharacter(c, 1), spells: [] });
+      expect(spells).toHaveLength(1);
+      expect(SPELLS.find(s => s.name === spells[0].name)).toMatchObject({ level: 0 });
+    }
+  });
+  it('survives broken entries', () => {
+    const odd = [{ name: 'A' }, { name: 'B', level: 0 }, { name: 'C', level: 0, description: 'Make a spell attack: 9999999d8 fire damage.' }, {}];
+    expect(odd.map(toBattleSpell)).toEqual([null, null, null, null]);
+    expect(availableLoadout({ ...wizard, spells: ['A'], spellbook: odd }).spells).toEqual([]);
+  });
+});
+
 describe('hero', () => {
   it('uses the saved character and never changes it', () => {
     const before = structuredClone(fighter);
@@ -156,8 +182,27 @@ describe('the Summoner', () => {
     expect(legalActions(s).some(a => a.type === 'power')).toBe(false);
   });
 
+  it('reads every calling spell, each stronger than the last', () => {
+    const calls = ['Call Lesser', 'Open the Seam', 'Bind the Greater', 'Anchor the Rift', 'The Long Call'].map(n => toBattleSpell(SPELLS.find(s => s.name === n)));
+    expect(calls.map(c => c.summon)).toEqual(['small', 'medium', 'large', 'huge', 'mighty']);
+    const hits = calls.map(c => averageDice(c.dice));
+    expect([...hits].sort((a, b) => a - b)).toEqual(hits);
+    expect(toBattleSpell(SPELLS.find(s => s.name === 'Tether'))).toBeNull();
+  });
+
+  it('calls a spirit with a spell slot, and it stays for the fight', () => {
+    let s = parked({}, {}, summoner, { ...kit, spells: ['Call Lesser'] });
+    const slots = s.hero.slots[0];
+    s = act(s, { type: 'spell', id: 'Call Lesser' }, always(15));
+    expect(s.hero.slots[0]).toBe(slots - 1);
+    expect(s.events.filter(e => e.spirit === 'called')).toHaveLength(1);
+    expect(legalActions(s).some(a => a.id === 'Call Lesser')).toBe(false);
+    s = act(s, { type: 'defend' }, always(15));
+    expect(s.events.filter(e => e.spirit === 'called')).toHaveLength(1);
+  });
+
   it('has to break the guard without the spirit\'s help', () => {
-    const s = act(parked({ raised: 'signal', step: 3 }, { spirit: true }, summoner, kit), { type: 'defend' }, always(15));
+    const s = act(parked({ raised: 'signal', step: 3 }, { spirit: true, called: { name: 'x', size: 'small', dice: '1d8' } }, summoner, kit), { type: 'defend' }, always(15));
     expect(s.events.some(e => e.kind === 'douse')).toBe(false);
   });
 });

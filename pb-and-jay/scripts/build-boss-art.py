@@ -571,6 +571,25 @@ def spirit():
     return s.image(20)
 
 
+def called(size):
+    """A spirit called by spell, standing on the ground in front of the hero."""
+    k = dict(small=.62, medium=.8, large=1, huge=1.22, mighty=1.42)[size]
+    s = Sprite(*HERO)
+    P = lambda pts: [(27 + x * k, 73 - y * k) for x, y in pts]
+    big, vast = k >= 1, k > 1.2
+    for d in (-1, 1):
+        if big: s.shape(P([(d * 6, 40), (d * 12, 45), (d * 13, 54), (d * 8, 49), (d * 3, 44)]), 'bone', 3)
+        s.limb(P([(d * 9, 28)])[0], P([(d * 17, 14)])[0], 4 * k, 3 * k, 'blue', lift=.06)
+        if big:
+            for i in (-1, 0, 1): s.shape(P([(d * 17 + i * 2.6 - 1.4, 13), (d * 17 + i * 2.6 + 1.4, 13), (d * 17 + i * 3, 6)]), 'bone', 1.5)
+    s.shape(P([(-11, 0), (-13, 16), (-11, 32), (-6, 42), (0, 45), (6, 42), (11, 32), (13, 16), (11, 0), (6, 4), (2, 0), (-2, 5), (-6, 0)]), 'blue', 10 * k, folds=(27, 40, 26, .8), lift=.08)
+    if vast: s.shape(P([(-7, 41), (-8, 50), (-4, 45), (0, 53), (4, 45), (8, 50), (7, 41)]), 'brass', 2.5, lift=.1)
+    for x in (-6, 2): s.flatshape(P([(x, 34), (x + 4.5, 32), (x + 4, 28.5), (x + .5, 29)]), '#ffe894')
+    s.flatshape(P([(-5, 24), (5, 24), (3, 19), (-3, 19)]), '#0a1440')
+    if big: [s.flatshape(P([(x, 24), (x + 2.4, 24), (x + 1.2, 21)]), '#fffdf0') for x in (-4, -.8, 2)]
+    return s.image(28)
+
+
 GRIP = dict(stand=(48, 51), attack=(42, 47))
 
 
@@ -797,6 +816,7 @@ def jobs():
     for cls in CLASSES:
         for pose in ('stand', 'attack', 'down'): yield f'hero-{cls}-{pose}', hero, (cls, pose)
     yield 'spirit', spirit, ()
+    for size in ('small', 'medium', 'large', 'huge', 'mighty'): yield f'called-{size}', called, (size,)
     for wid in WEAPONS:
         for pose in ('stand', 'attack'): yield f'weapon-{wid}-{pose}', held, (wid, pose)
         yield f'icon-{wid}', icon, (wid,)
