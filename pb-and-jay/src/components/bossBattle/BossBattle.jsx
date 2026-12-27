@@ -4,7 +4,7 @@ import {
   act, availableLoadout, createBattle, currentTell, legalActions,
 } from '../../data/bossBattle';
 import { tuneBossHp } from '../../data/bossTuning';
-import { ART, Boss, Hero, Impact, preloadBoss } from './art';
+import { ART, Boss, Hero, Impact, preloadArt } from './art';
 import './BossBattle.css';
 
 const EMPTY_RECORD = { attempts: 0, wins: 0, closest: 100, notes: [], loadout: null };
@@ -122,7 +122,7 @@ function Equip({ character, record, onStart, onSwap }) {
         {character.name} can carry two weapons and two items. Tap another one to swap it in. No running. Nothing that happens here changes your saved character.
       </p>
       <div className="bb-equip">
-        {group('weapons', 'Weapons', options.weapons.map(id => ({ id, art: ART[`weapon-${id}`], name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}` })))}
+        {group('weapons', 'Weapons', options.weapons.map(id => ({ id, art: ART[`icon-${id}`], name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}` })))}
         {group('items', 'Items', options.items.map(id => ({ id, name: ITEMS[id].name, text: ITEMS[id].text })))}
         {group('spells', 'Spells', options.spells.map(s => ({ id: s.name, name: s.name, text: `${s.rays ? `${s.rays} x ` : ''}${s.dice} ${s.type}, ${s.level ? `level ${s.level}` : 'cantrip'}` })))}
       </div>
@@ -189,7 +189,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const event = state.events[Math.max(0, shown - 1)];
   const over = !playing && state.status !== 'player';
 
-  useEffect(preloadBoss, []);
+  useEffect(preloadArt, []);
 
   // Play events one at a time, like the old games did.
   useEffect(() => {
@@ -252,17 +252,17 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
       <div className={`bb-scene${active?.big ? ' bb-scene--quake' : ''}${dark ? ' bb-scene--dark' : ''}${raised ? ` bb-scene--${raised}` : ''}`} onClick={skip}>
         <img className="bb-platform" src={ART.platform} alt="" />
         <div className="bb-gloom" />
-        <div className={`bb-boss${active?.kind === 'hit' ? ' bb-hit' : ''}${active?.kind === 'boss' ? ' bb-lunge' : ''}`}>
+        <div className={`bb-boss${active?.kind === 'hit' ? ' bb-hit' : ''}${active?.kind === 'boss' ? ' bb-lunge' : ''}${view?.bossDown ? ' bb-boss--down' : ''}`}>
           <Boss raised={raised} dark={dark} phase={phase} down={view?.bossDown} name={CONDUCTOR.name} />
           {active?.kind === 'hit' && <Impact key={`i${fresh}`} type={active.type} />}
           {active?.kind === 'hit' && <span key={fresh} className={`bb-pop${active.crit ? ' bb-pop--crit' : ''}`}>{active.amount}</span>}
         </div>
         <div className={`bb-hero${active?.kind === 'hurt' ? ' bb-hit' : ''}`}>
-          <Hero cls={hero.cls} weapon={held} pose={pose} swing={fresh} name={hero.name} />
+          <Hero cls={hero.cls} weapon={held} pose={pose} name={hero.name} />
+          {active?.kind === 'hurt' && <Impact key={`i${fresh}`} type={active.text.match(/(\w+) damage/)?.[1]} />}
           {(active?.kind === 'hurt' || active?.kind === 'heal') && <span key={fresh} className={`bb-pop bb-pop--${active.kind}`}>{active.amount}</span>}
         </div>
         {active?.kind === 'boss' && active.text.startsWith('THE EXPRESS') && <img className="bb-train" src={ART.express} alt="" />}
-        <img className="bb-weeds" src={ART.weeds} alt="" />
       </div>
 
       <div className="bb-panels">
