@@ -12,7 +12,8 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
-import { fightForDM, fightRoutes } from './fights.js';
+import { fightForDM, fightRoutes, partyFor, restParty } from './fights.js';
+import { parseScene, sceneRules } from './scene.js';
 import { archiveAuthRoutes } from './archiveAuth.js';
 import { ensureTables } from './ensureTables.js';
 import bcrypt from 'bcryptjs';
@@ -230,14 +231,18 @@ app.post('/api/dm/respond', requireAiAuth, requireAuth, requireAiQuota(prisma), 
 
   try {
     const wikiEntries = await prisma.wikiEntry.findMany({ orderBy: [{ category: 'asc' }, { title: 'asc' }] });
-    const fight = await fightForDM(prisma, campaign?.id);
+    const [fight, party] = await Promise.all([fightForDM(prisma, campaign?.id), partyFor(prisma, campaign?.id, req.authUser)]);
     const { raw } = await provider.generateDMResponse({
-      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight }),
-      userPrompt: buildUserPrompt(posts),
+      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight, sceneRules: party.length ? sceneRules(party) : '' }),
+      userPrompt: buildUserPrompt(posts) + (party.length ? ' The last line must be the [SCENE: ...] line.' : ''),
     });
 
-    const { narrative, facts } = parseWorldFacts(raw);
-    res.json({ narrative, facts, provider: provider.id });
+    const { narrative: told, facts } = parseWorldFacts(raw);
+    const { narrative, fight: next, rest } = parseScene(told, party);
+    // Right after a battle comes the aftermath, whatever the model says.
+    const justFought = (posts ?? []).slice(-(party.length + 2)).some(p => /🎲.* against /.test(p.content));
+    if (rest && party.length) await restParty(prisma, party);
+    res.json({ narrative, facts, fight: party.length && !justFought ? next : null, rested: rest && party.length > 0, provider: provider.id });
   } catch (err) {
     console.error(`DM API error (${provider.id}):`, err.message);
     res.status(502).json({ error: err.message, provider: provider.id });

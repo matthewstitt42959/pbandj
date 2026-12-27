@@ -109,6 +109,7 @@ const EncounterLog = ({ posts, isLoading, postsReady, postsFetchError, isDm, onE
   const bottomRef = useRef(null);
   const logRef = useRef(null);
   const userScrolledUp = useRef(false);
+  const lastTop = useRef(0);
 
   const handleScroll = () => {
     const el = logRef.current;
@@ -117,7 +118,10 @@ const EncounterLog = ({ posts, isLoading, postsReady, postsFetchError, isDm, onE
     // round can add several posts in quick succession (party actions, then DM narration), each
     // re-triggering the scrollToBottom effect below. An 80px allowance let those re-triggers
     // yank the view back down out from under a manual scroll that hadn't gone far enough yet.
-    userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 24;
+    // Only a move upwards counts: our own smooth scroll passes through "not at the bottom" too.
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 24) userScrolledUp.current = false;
+    else if (el.scrollTop < lastTop.current) userScrolledUp.current = true;
+    lastTop.current = el.scrollTop;
   };
 
   const scrollToBottom = (smooth = true) => {
@@ -135,6 +139,14 @@ const EncounterLog = ({ posts, isLoading, postsReady, postsFetchError, isDm, onE
       scrollToBottom(true);
     }
   }, [posts, isLoading]);
+
+  // The log shrinks when a fight opens above it; stay on the newest post.
+  useEffect(() => {
+    if (!window.ResizeObserver || !logRef.current) return undefined;
+    const watch = new ResizeObserver(() => { if (!userScrolledUp.current) scrollToBottom(false); });
+    watch.observe(logRef.current);
+    return () => watch.disconnect();
+  }, []);
 
   return (
     <div className="log-window" ref={logRef} onScroll={handleScroll}>

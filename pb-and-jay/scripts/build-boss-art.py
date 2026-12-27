@@ -883,6 +883,143 @@ def seamonster(kind):
     return foam(s).image(40)
 
 
+# ── Land monsters: the same frame, standing on its bottom edge ──────────────
+def beast_legs(s, mat, legs, r=6, claw='bone'):
+    for x, top, foot, far in legs:
+        s.limb((x, top), (foot, 101), r, r * .62, mat, lift=-.16 if far else .02); s.ell(foot + 3, 105, r * 1.05, r * .55, mat, lift=-.16 if far else .02)
+        if claw:
+            for d in (2, 5, 8): s.shape([(foot + d, 104), (foot + d + 2, 104), (foot + d + 3, 109)], claw, 1.2)
+
+
+def wolf(s):
+    tube(s, [(22, 60), (10, 66), (4, 82), (8, 94)], 7, 2.5, 'grey', lift=-.08)
+    beast_legs(s, 'grey', ((34, 72, 28, 1), (84, 74, 92, 1)))
+    s.shape([(16, 66), (24, 50), (48, 48), (72, 42), (92, 46), (96, 66), (84, 80), (56, 80), (30, 82)], 'grey', 15, curve=True)
+    for x, y in ((62, 42), (70, 37), (79, 35), (87, 36)): s.shape([(x - 5, y + 10), (x - 3, y - 6), (x + 7, y + 8)], 'grey', 3, lift=-.1)
+    beast_legs(s, 'grey', ((26, 72, 18, 0), (78, 74, 80, 0)))
+    s.shape([(80, 60), (82, 40), (94, 32), (106, 36), (122, 46), (121, 52), (108, 54), (116, 60), (104, 64), (92, 66)], 'grey', 9, curve=True, lift=.05)
+    s.flatshape([(121, 51), (106, 52), (100, 55), (105, 60), (114, 60)], '#5a0a1c'); teeth(s, [(118, 51.5), (113, 52), (108, 52.5)], 4.5); teeth(s, [(112, 60), (107, 60)], 3.4, False)
+    for x in (86, 95): s.shape([(x, 38), (x + 2, 20), (x + 9, 34)], 'grey', 3, lift=-.05)
+    eye(s, 102, 43, 2, '#ffe23c'); s.ell(121, 46, 2.4, 2, 'black', line=False)
+
+
+def bear(s, mat='brown', owl=False):
+    beast_legs(s, mat, ((42, 82, 38, 1), (76, 82, 80, 1)), 10)
+    s.shape([(26, 100), (22, 72), (32, 44), (52, 28), (74, 30), (88, 48), (90, 76), (82, 100)], mat, 24, curve=True)
+    s.shape([(56, 96), (54, 70), (64, 54), (80, 58), (84, 78), (78, 98)], 'blond' if owl else mat, 12, curve=True, lift=-.02 if owl else .1, line=False)
+    beast_legs(s, mat, ((38, 88, 34, 0), (72, 90, 74, 0)), 10)
+    for a, b, far in (((78, 50), (106, 36), 1), ((66, 56), (100, 64), 0)):
+        s.limb(a, b, 10, 8, mat, lift=-.08 if far else .06)
+        for d in (-6, -1, 4): s.shape([(b[0] + 5, b[1] + d - 1.6), (b[0] + 5, b[1] + d + 1.8), (b[0] + 15, b[1] + d + 2)], 'bone', 1.8)
+    s.ell(64, 24, 18, 15, mat, lift=.05)
+    if owl:
+        for x in (50, 74): s.shape([(x - 4, 16), (x + (-6 if x < 60 else 8), -1), (x + 7, 12)], mat, 3)
+        for x in (60, 76): s.ell(x, 22, 7, 7, 'blond', lift=.05); eye(s, x, 22, 3.6, '#ff9a2c')
+        s.shape([(64, 26), (74, 26), (80, 34), (70, 40)], 'orange', 3, lift=.1)
+        for x, y in ((38, 60), (34, 74), (42, 84), (48, 48)): s.ink([(x, y), (x + 4, y + 5), (x + 8, y)], '#3a1e14', 1.3)
+    else:
+        for x in (50, 74): s.ell(x, 12, 5, 5, mat)
+        s.shape([(68, 22), (84, 22), (90, 28), (84, 36), (70, 38)], mat, 6, curve=True, lift=.12); s.ell(89, 25, 3, 2.4, 'black', line=False)
+        s.flatshape([(88, 31), (74, 30), (72, 37), (82, 40)], '#5a0a1c'); teeth(s, [(85, 31), (80, 31), (76, 31)], 4.4); eye(s, 68, 20, 1.8, '#ffe23c')
+
+
+def owlbear(s): bear(s, 'brown', True)
+
+
+def spider(s):
+    for x0, x1, x2, up in ((50, 20, 6, 34), (56, 34, 22, 22), (66, 88, 104, 22), (72, 104, 122, 34)): s.limb((x0, 66), (x1, up), 4.5, 3.2, 'black', lift=.06); s.limb((x1, up), (x2, 106), 3.2, 1.2, 'black', lift=.06)
+    s.ell(36, 60, 28, 25, 'black', lift=.12)
+    for pts in ([(28, 44), (36, 52), (44, 44)], [(26, 56), (36, 64), (46, 56)], [(28, 70), (36, 76), (44, 70)]): s.ink(pts, '#c03430', 2.6)
+    s.ell(72, 68, 18, 14, 'black', lift=.16)
+    for x0, x1, x2, up in ((60, 40, 32, 46), (68, 58, 52, 40), (76, 94, 92, 40), (82, 112, 112, 50)): s.limb((x0, 76), (x1, up), 5, 3.6, 'black', lift=.2); s.limb((x1, up), (x2, 108), 3.6, 1.2, 'black', lift=.2)
+    for x, y, r in ((80, 62, 3), (87, 64, 2.4), (75, 58, 1.8), (83, 56, 1.8), (81, 70, 1.6), (88, 70, 1.4)): s.ell(x, y, r + .6, r + .6, 'red', lift=.4)
+    for x in (78, 87): s.shape([(x - 3, 77), (x + 3, 77), (x + 2, 92)], 'bone', 2.4)
+
+
+def rat(s):
+    tube(s, [(26, 88), (10, 84), (2, 96), (14, 104)], 3.4, 1, 'pink')
+    beast_legs(s, 'brown', ((44, 88, 40, 1), (80, 88, 84, 1)), 4)
+    s.shape([(20, 96), (22, 74), (40, 60), (64, 60), (84, 68), (92, 84), (80, 98), (44, 102)], 'brown', 18, curve=True)
+    s.shape([(78, 88), (80, 68), (94, 64), (112, 76), (122, 86), (110, 92), (92, 94)], 'brown', 9, curve=True, lift=.05)
+    beast_legs(s, 'brown', ((36, 92, 32, 0), (76, 92, 78, 0)), 4.4)
+    for x, y in ((84, 62), (94, 60)): s.ell(x, y, 7, 7, 'pink')
+    eye(s, 101, 74, 1.8, '#ff4030'); s.ell(121, 85, 2.6, 2.2, 'pink'); teeth(s, [(115, 90), (112, 90.6)], 6)
+    for d in (-3, 1, 5): s.ink([(114, 84), (127, 82 + d)], '#e8ecec', .7)
+
+
+def boar(s):
+    beast_legs(s, 'brown', ((36, 82, 34, 1), (80, 82, 82, 1)), 7, None)
+    s.shape([(10, 84), (14, 58), (36, 44), (64, 38), (90, 46), (98, 72), (84, 92), (44, 94), (20, 94)], 'brown', 20, curve=True, lift=-.04)
+    for i in range(9): x = 30 + i * 7; y = 46 - 9 * np.sin(i / 8 * np.pi); s.shape([(x - 4, y + 6), (x - 3, y - 9), (x + 5, y + 5)], 'black', 2, lift=.1)
+    beast_legs(s, 'brown', ((28, 84, 24, 0), (72, 86, 72, 0)), 7.4, None)
+    s.shape([(76, 78), (80, 54), (96, 50), (112, 66), (124, 76), (122, 88), (106, 92), (88, 92)], 'brown', 12, curve=True, lift=.04)
+    s.ell(121, 81, 5, 7, 'pink'); [s.dot(x, 79, '#340a28', 1.6, 3) for x in (118.6, 121.6)]
+    s.shape([(82, 56), (78, 40), (94, 50)], 'brown', 3); eye(s, 98, 66, 2, '#ff4030')
+    for x in (104, 113): s.shape([(x, 90), (x + 6, 90), (x + 9, 74), (x + 11, 68), (x + 5, 78)], 'bone', 2.4, lift=.1)
+
+
+def scorpion(s):
+    path = tube(s, [(30, 84), (10, 70), (8, 40), (28, 18), (52, 16)], 10, 6, 'red', lift=-.1)
+    for q in path[10::14]: s.ell(q[0], q[1], 8.4, 8, 'red', lift=-.02)
+    s.ell(57, 17, 9, 8, 'red', lift=.05); s.shape([(62, 12), (78, 20), (80, 34), (72, 26), (60, 24)], 'bone', 3)
+    for x0, x1, x2 in ((40, 26, 18), (54, 44, 38), (66, 62, 60), (76, 82, 86)): s.limb((x0, 84), (x1, 72), 4, 3, 'red', lift=-.08); s.limb((x1, 72), (x2, 107), 3, 1.2, 'red', lift=-.08)
+    s.shape([(22, 92), (28, 76), (52, 70), (80, 74), (92, 84), (84, 98), (50, 102)], 'red', 13, curve=True)
+    for x in (36, 48, 60, 72): s.ink([(x, 73), (x - 3, 86), (x, 99)], '#2a0614', 1.2)
+    for (ax, ay), (bx, by) in (((82, 78), (98, 56)), ((84, 92), (106, 86))):
+        s.limb((ax, ay), (bx, by), 5, 5, 'red', lift=.05); s.shape([(bx - 4, by + 8), (bx - 5, by - 8), (bx + 8, by - 15), (bx + 21, by - 11), (bx + 9, by - 4), (bx + 20, by + 3), (bx + 8, by + 10)], 'red', 6, curve=True, lift=.1)
+    for x in (82, 88): s.dot(x, 82, '#ffd23c', 2.4, 2.4, glow=True)
+
+
+def triceratops(s):
+    tube(s, [(26, 72), (10, 82), (1, 98)], 11, 2, 'green', lift=-.06)
+    beast_legs(s, 'green', ((38, 84, 38, 1), (74, 84, 76, 1)), 9)
+    s.shape([(10, 82), (18, 54), (44, 38), (72, 42), (86, 60), (84, 86), (54, 96), (24, 96)], 'green', 24, curve=True)
+    beast_legs(s, 'green', ((28, 86, 26, 0), (68, 88, 66, 0)), 10)
+    s.shape([(72, 82), (62, 58), (66, 32), (82, 20), (96, 28), (100, 52), (94, 78)], 'orange', 10, curve=True, lift=-.08)
+    for x, y in ((63, 58), (62, 44), (68, 30), (80, 20), (93, 24)): s.ell(x, y, 3.4, 3.4, 'bone')
+    s.shape([(82, 76), (84, 54), (98, 48), (114, 60), (126, 76), (118, 86), (100, 90)], 'green', 11, curve=True, lift=.05)
+    s.shape([(118, 72), (127, 76), (124, 90), (114, 86)], 'bone', 4)
+    for x, y, tx, ty in ((94, 52, 116, 22), (102, 54, 127, 32)): s.shape([(x - 4, y + 3), (tx, ty), (x + 5, y + 6)], 'bone', 3.4, lift=.06)
+    s.shape([(111, 62), (119, 50), (119, 68)], 'bone', 2.6); eye(s, 101, 66, 2.2)
+
+
+def rex(s):
+    tube(s, [(40, 62), (18, 62), (4, 48), (0, 32)], 15, 2, 'green', lift=-.05)
+    s.limb((58, 74), (68, 90), 11, 7, 'green', lift=-.14); s.limb((68, 90), (62, 104), 6, 5, 'green', lift=-.14); s.ell(68, 106, 9, 4, 'green', lift=-.14)
+    s.shape([(24, 70), (34, 50), (58, 38), (76, 30), (88, 42), (84, 62), (66, 80), (40, 84)], 'green', 19, curve=True)
+    s.shape([(46, 82), (66, 74), (80, 56), (86, 46), (87, 60), (72, 80)], 'bone', 6, curve=True, line=False, lift=-.12)
+    s.limb((46, 72), (38, 90), 14, 8, 'green', lift=.04); s.limb((38, 90), (42, 104), 7, 5, 'green', lift=.04); s.ell(48, 106, 11, 4.4, 'green', lift=.04)
+    for x in (52, 56, 60): s.shape([(x - 2, 104), (x + 2, 104), (x + 3, 110)], 'bone', 1.4)
+    s.limb((80, 62), (91, 68), 4, 3, 'green', lift=.08); [s.shape([(92, 67 + d), (92, 69 + d), (98, 71 + d)], 'bone', 1.2) for d in (-1, 2)]
+    s.shape([(68, 44), (66, 22), (78, 8), (98, 6), (120, 14), (127, 26), (122, 32), (100, 32), (118, 42), (108, 48), (88, 48)], 'green', 12, curve=True, lift=.05)
+    s.flatshape([(124, 31), (100, 30), (91, 34), (98, 41), (114, 43)], '#5a0a1c'); teeth(s, [(120, 31), (115, 31), (110, 31), (105, 31), (100, 31)], 6); teeth(s, [(112, 43), (107, 42.4), (102, 41.6)], 5, False)
+    eye(s, 92, 17, 2.8, '#ff8c2c'); s.ink([(86, 11), (99, 13)], '#08201a', 2)
+    for x, y in ((40, 54), (50, 50), (60, 46), (30, 62)): s.ink([(x, y), (x + 3, y + 9)], '#103e26', 2)
+
+
+def dragon(s):
+    s.shape([(46, 52), (30, 26), (6, 2), (12, 24), (2, 36), (16, 42), (14, 56), (30, 54), (40, 66)], 'red', 6, lift=-.16)
+    tube(s, [(36, 82), (16, 86), (4, 100), (20, 107)], 11, 2, 'red', lift=-.05)
+    beast_legs(s, 'red', ((44, 84, 44, 1), (76, 84, 80, 1)), 8)
+    s.shape([(20, 88), (28, 64), (52, 54), (76, 54), (88, 70), (82, 90), (50, 98)], 'red', 19, curve=True)
+    s.shape([(46, 94), (66, 86), (82, 68), (90, 76), (80, 94), (60, 99)], 'orange', 7, curve=True, line=False, lift=-.04)
+    beast_legs(s, 'red', ((36, 86, 32, 0), (70, 88, 70, 0)), 9)
+    tube(s, [(72, 74), (90, 60), (86, 38), (96, 22)], 14, 9, 'red', lift=.03)
+    s.shape([(60, 58), (54, 26), (38, -2), (64, 8), (78, 4), (78, 22), (88, 30), (76, 44), (74, 60)], 'red', 6, lift=-.03)
+    for a in ((40, 2), (76, 8), (84, 31)): s.ink([(64, 56), a], '#560d1e', 2)
+    s.shape([(86, 28), (88, 12), (100, 8), (116, 16), (127, 26), (122, 31), (108, 31), (118, 39), (104, 42), (92, 38)], 'red', 9, curve=True, lift=.07)
+    s.flatshape([(124, 30), (104, 29), (98, 33), (104, 38), (114, 39)], '#ffb030'); teeth(s, [(120, 30), (115, 30), (110, 30)], 4.6)
+    for p in ([(90, 14), (76, -1), (97, 9)], [(98, 9), (90, -4), (105, 9)]): s.shape(p, 'bone', 2.6)
+    eye(s, 104, 19, 2.4)
+
+
+def landmonster(kind):
+    s = Sprite(*SEA)
+    dict(wolf=wolf, bear=bear, owlbear=owlbear, spider=spider, rat=rat, boar=boar, scorpion=scorpion, triceratops=triceratops, rex=rex, dragon=dragon)[kind](s)
+    s.lamp(128, 40, '#c8d4ff', .35, 130, 26)
+    return s.image(40)
+
+
 def ocean():
     """Night water, a drowned skyline far off, and the salvage barge the party stands on."""
     W, H, F = 420, 176, 84
@@ -1155,6 +1292,7 @@ def jobs():
     yield 'aura', aura, ()
     for kind in ('octopus', 'shark', 'fishman', 'plesiosaur', 'whale', 'elemental', 'turtle'): yield f'sea-{kind}', seamonster, (kind,)
     yield 'ocean', ocean, ()
+    for kind in ('wolf', 'bear', 'owlbear', 'spider', 'rat', 'boar', 'scorpion', 'triceratops', 'rex', 'dragon'): yield f'land-{kind}', landmonster, (kind,)
 
 
 def draw(job):

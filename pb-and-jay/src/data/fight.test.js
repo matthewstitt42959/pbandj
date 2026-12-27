@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SPELLS } from '../../server/spellData';
-import { autoTurn, createFight, current, describeFight, heroesOf, hpAfter, isDown, monstersOf, options, takeTurn, winChance } from './fight';
-import { SEA_MONSTERS } from './seaMonsters';
+import { autoTurn, createFight, current, describeFight, fairCount, heroesOf, hpAfter, isDown, monstersOf, options, takeTurn, winChance } from './fight';
+import { MONSTERS } from './monsters';
 
 const seeded = n => () => { n = (n * 1664525 + 1013904223) % 4294967296; return n / 4294967296; };
 /** Every d20 comes up `n` (and every other die near the same share of its size). */
@@ -30,7 +30,7 @@ describe('campaign fights', () => {
       const s = start({ characters: [hero('fighter', { level, maxHp: 200, hp: 200 })] }, always(10));
       expect(s.units.m1.maxHp).toBe(52);
     }
-    expect(SEA_MONSTERS.giantOctopus).toMatchObject({ ac: 11, attacks: [{ hit: 5, dice: '2d6+3', grab: 16 }] });
+    expect(MONSTERS.giantOctopus).toMatchObject({ ac: 11, attacks: [{ hit: 5, dice: '2d6+3', grab: 16 }] });
   });
 
   it('stops on the player, having played everyone else', () => {
@@ -139,6 +139,43 @@ describe('campaign fights', () => {
     expect(said(next)).toMatch(/pulls rogue upright/);
   });
 
+  it('knocks people down until their next turn', () => {
+    const down = takeTurn(duel('wolf', { hp: 90, maxHp: 90, abilityScores: { str: 1, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } }), swing(duel('wolf')), (() => { const d = [0.1, 0.5, 0.5, 0.95, 0.5, 0.5, 0.5, 0.1]; let i = 0; return () => d[i++] ?? 0.1; })());
+    expect(said(down)).toMatch(/is knocked down/);
+    expect(down.units.fighter.prone).toBe(true);
+    expect(takeTurn(down, swing(down), always(2)).units.fighter.prone).toBe(false);
+  });
+
+  it('heals a troll every turn unless it was burned', () => {
+    const s = duel('troll', { hp: 200, maxHp: 200 });
+    s.units.m1.hp = 40;
+    expect(said(takeTurn(s, swing(s), always(2)))).toMatch(/heals 10 HP \(50\/84\)/);
+    s.units.m1.burned = true;
+    expect(said(takeTurn(s, swing(s), always(2)))).not.toMatch(/heals/);
+  });
+
+  it('lets a zombie refuse to die, but not from a critical hit', () => {
+    const s = duel('zombie');
+    s.units.m1.hp = 1;
+    let i = 0;
+    const tough = takeTurn(s, swing(s), () => [0.6, 0.01, 0.99][i++] ?? 0.99);
+    expect(said(tough)).toMatch(/It gets back up\. 1 HP/);
+    expect(takeTurn(s, swing(s), always(20)).status).toBe('won');
+  });
+
+  it('uses the name the story gave it', () => {
+    const s = start({ monster: 'ogre', count: 2, label: 'Kimerian Brute', told: true });
+    expect(s.units.m2.name).toBe('Kimerian Brute 2');
+    expect(said(s)).toMatch(/2 Kimerian Brutes\./);
+    expect(describeFight(s)).toMatch(/2 x Kimerian Brute/);
+  });
+
+  it('picks a fair number of monsters', () => {
+    const n = fairCount({ characters: party(), spellbook: SPELLS, monster: 'wolf' }, seeded(4));
+    expect(n).toBeGreaterThan(1);
+    expect(fairCount({ characters: party(), spellbook: SPELLS, monster: 'tRex' }, seeded(4))).toBe(1);
+  });
+
   it('ends when either side is gone', () => {
     const s = duel();
     s.units.m1.hp = 1;
@@ -171,7 +208,7 @@ describe('campaign fights', () => {
 
   it('plays thousands of turns without breaking a rule', () => {
     const rng = seeded(7);
-    for (const monster of Object.keys(SEA_MONSTERS)) {
+    for (const monster of Object.keys(MONSTERS)) {
       for (const level of [1, 6, 12]) {
         for (let n = 0; n < 4; n++) {
           const characters = party().map(c => ({ ...c, level, maxHp: 12 * level, hp: 12 * level, isAiCharacter: false }));

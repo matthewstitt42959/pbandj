@@ -128,7 +128,8 @@ Islands, so far) just gets a plain link with no token at all.
 
 A party against real D&D monsters, played on the Game Board. Paths are inside `pb-and-jay/`.
 
-- `src/data/seaMonsters.js`: official SRD 5.1 stats, never scaled to the party. Add a monster here and draw it in `scripts/build-boss-art.py`. Keep the CC BY credit.
+- `src/data/monsters.js` joins `landMonsters.js` and `seaMonsters.js`: official SRD 5.1 stats, never scaled to the party. Add a monster here and draw it in `scripts/build-boss-art.py`. Keep the CC BY credit.
 - `src/data/fight.js`: the rules, as pure functions. The server runs the real fight; the browser uses the same code for the list of moves and the odds. Heroes, weapons and spells come from `bossBattle.js`.
 - `server/fights.js`: `/api/campaigns/:id/fight`. Rolls the dice, checks whose turn it is, saves the fight (`Fight` table), writes each turn as a `CampaignPost` and updates `Character.hp`. `activeKey` allows one fight per campaign; `version` makes a double tap count once.
 - The AI Dungeon Master is told the true result through `fightForDM`, so it can't invent another one.
+- The story starts fights too. The AI Dungeon Master ends every reply with a `[SCENE: story|rest|fight ...]` line (`server/scene.js`): it is cut from the text, `rest` heals the party, and `fight` makes the Game Board open the battle. The server picks how many monsters make it a close fight.

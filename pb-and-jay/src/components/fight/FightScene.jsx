@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ART, Hero } from '../bossBattle/art';
 import { current, heroesOf, monstersOf } from '../../data/fight';
-import { SEA_MONSTERS } from '../../data/seaMonsters';
+import { MONSTERS, PLACES } from '../../data/monsters';
+
+/** Animals have their own picture; people and giants are built from the Boss Battle parts. */
+export function Foe({ def }) {
+  if (!def.body) return <span className="foe"><img src={ART[`${def.sea ? 'sea' : 'land'}-${def.art}`]} alt="" /></span>;
+  const [body, colour, head] = def.body;
+  return <span className="foe foe--body"><img src={ART[`body-${body}-${colour}-low`]} alt="" /><img src={ART[`head-${head}`]} alt="" /></span>;
+}
 
 function status(u) {
   if (u.dead) return 'dead';
@@ -14,8 +21,8 @@ function Card({ unit, turn }) {
   const share = unit.hp / unit.maxHp;
   return (
     <li className={`fight-card${turn ? ' fight-card--turn' : ''}${unit.hp <= 0 ? ' fight-card--out' : ''}`}>
-      <span className="fight-card__name">{turn && <span aria-label="Taking a turn">▶ </span>}{unit.name}</span>
-      <span className="fight-card__hp">{unit.hp}/{unit.maxHp}</span>
+      <span className="fight-card__name">{turn && <span aria-label="Taking a turn">▶ </span>}{unit.name.replace(/ \d+$/, '')}</span>
+      <span className="fight-card__hp">{/ \d+$/.test(unit.name) && <b>#{unit.name.match(/\d+$/)[0]} </b>}{unit.hp}/{unit.maxHp}</span>
       <span className="fight-card__bar"><span style={{ width: `${share * 100}%`, background: share > 0.5 ? '#6fcf7c' : share > 0.25 ? '#f0b73e' : '#e2513a' }} /></span>
       {note && <span className="fight-card__note">{note}</span>}
     </li>
@@ -48,19 +55,21 @@ export default function FightScene({ fight, target, onAim, onStop }) {
   const top = useRef(null);
   useEffect(() => { if (version === 1) top.current?.scrollIntoView?.({ block: 'start' }); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const size = foes.length > 4 ? 0.55 : foes.length > 2 ? 0.65 : foes.length > 1 ? 0.8 : 1.15;
+  const wet = MONSTERS[state.monster].sea;
+  const big = ['5', '7', '8', '9', '10'].includes(MONSTERS[state.monster].cr) || state.monster === 'ogre' ? 1.15 : wet ? 1 : 0.85;
+  const size = (foes.length > 4 ? 0.55 : foes.length > 2 ? 0.65 : foes.length > 1 ? 0.8 : 1.15) * (wet ? 1 : big);
   return (
     <div className="fight" ref={top}>
-      <div className="fight-scene" style={{ backgroundImage: `url("${ART.ocean}")` }}>
+      <div className={`fight-scene${wet ? ' fight-scene--wet' : ''}`} style={{ backgroundImage: `url("${ART[PLACES[state.place]] ?? ART.city}")` }}>
         {foes.map((m, i) => {
           const row = foes.length > 4 ? i % 2 : 0;
           const col = foes.length > 4 ? Math.floor(i / 2) : i;
           const cols = foes.length > 4 ? Math.ceil(foes.length / 2) : foes.length;
           const left = foes.length === 1 ? 5 : (col / cols) * 48 + row * 4;
-          const place = { '--size': size, left: `${left}%`, bottom: `${8 + (foes.length === 1 ? 4 : row ? 0 : foes.length > 4 ? 26 : (i % 2) * 14)}%`, zIndex: row + 1 };
+          const place = { '--size': size, left: `${left}%`, bottom: `${(wet ? 8 : 3) + (foes.length === 1 ? (wet ? 4 : 0) : row ? 0 : foes.length > 4 ? (wet ? 26 : 16) : (i % 2) * (wet ? 14 : 8))}%`, zIndex: row + 1 };
           return (
             <button key={m.id} type="button" className={`fight-foe${m.hp <= 0 ? ' fight-foe--gone' : ''}${target === m.id && foes.length > 1 ? ' fight-foe--aim' : ''}${m.inked > 0 ? ' fight-foe--ink' : ''}${hit(m)}`} style={place} disabled={m.hp <= 0 || !onAim} onClick={() => onAim?.(m.id)} aria-label={`${m.name}, ${m.hp} of ${m.maxHp} HP`}>
-              <img src={ART[`sea-${SEA_MONSTERS[m.def].art}`]} alt="" />
+              <Foe def={MONSTERS[m.def]} />
               {pop(m)}
             </button>
           );
@@ -68,7 +77,7 @@ export default function FightScene({ fight, target, onAim, onStop }) {
         {heroes.map((h, i) => {
           const gap = Math.min(16, 44 / heroes.length);
           return (
-            <div key={h.id} className={`fight-hero${h.heldBy ? ' fight-hero--held' : ''}${h.dead ? ' fight-hero--dead' : ''}${hit(h)}`} style={{ right: `${-1 + i * gap}%`, bottom: `${i % 2 ? 26 : 19}%`, zIndex: i % 2 ? 3 : 4 }}>
+            <div key={h.id} className={`fight-hero${h.heldBy ? ' fight-hero--held' : ''}${h.dead ? ' fight-hero--dead' : ''}${hit(h)}`} style={{ right: `${-1 + i * gap}%`, bottom: `${(i % 2 ? 26 : 19) - (wet ? 0 : 14)}%`, zIndex: i % 2 ? 3 : 4 }}>
               <Hero cls={h.cls} weapon={h.weapons[0]} pose={h.hp > 0 ? 'stand' : 'down'} name={h.name} />
               {pop(h)}
             </div>

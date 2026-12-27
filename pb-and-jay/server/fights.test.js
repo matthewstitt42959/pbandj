@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import express from 'express';
-import { AWAY_AFTER, fightForDM, fightRoutes, postsFrom } from './fights';
+import { AWAY_AFTER, fightForDM, fightRoutes, partyFor, postsFrom, restParty } from './fights';
 
 const scores = { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 10 };
 const hero = (id, userId, extra) => ({ id, userId, name: id, class: 'fighter', species: 'Human', level: 3, hp: 5, maxHp: 90, ac: 16, abilityScores: scores, feats: [], inventory: [], spells: [], skills: {}, campaignId: 'c1', isAiCharacter: false, ...extra });
 let campaign, characters, fights, posts, prisma, server, call;
 
-const matches = (row, where) => Object.entries(where).every(([k, v]) => (v?.gt ? row[k] > v.gt : row[k] === v));
+const matches = (row, where) => Object.entries(where).every(([k, v]) => (v?.gt !== undefined ? row[k] > v.gt : row[k] === v));
 beforeEach(async () => {
   campaign = { id: 'c1', isAiGame: true, dmId: 'dm', createdById: 'dm' };
   characters = [hero('Ann', 'ann'), hero('Bot', 'dm', { isAiCharacter: true })];
@@ -105,6 +105,23 @@ describe('campaign fight routes', () => {
     fights[0].turnAt = new Date(0);
     expect(await fightForDM(prisma, 'c1')).toBeNull();
     expect(await fightForDM(prisma, { not: 'c1' })).toBeNull();
+  });
+
+  it('starts the fight the story asked for: its name, its place, wounds and all, and a fair number', async () => {
+    characters.push(hero('Dee', 'dee', { hp: 0 }));
+    const { status, body } = await call('ann', 'POST', '', { monster: 'orc', label: 'Rift <b>Reaver</b>', place: 'factory', rested: false, told: true });
+    expect(status).toBe(201);
+    expect(body.fight.state).toMatchObject({ name: 'Rift bReaverb', place: 'factory' });
+    expect(body.fight.state.units.Dee).toBeUndefined(); // still down from last time
+    expect(body.fight.state.units.Ann.hp).toBeLessThanOrEqual(5);
+    expect(posts[0].content).not.toMatch(/picks up the axe/); // the DM already set the scene
+  });
+
+  it('lets the party sleep it off, but not the dead', async () => {
+    characters.push(hero('Dee', 'dee', { hp: 0 }));
+    expect(await partyFor(prisma, 'c1', { id: 'stranger', role: 'PLAYER' })).toEqual([]);
+    await restParty(prisma, await partyFor(prisma, 'c1', { id: 'ann', role: 'PLAYER' }));
+    expect(characters.map(c => c.hp)).toEqual([90, 90, 0]);
   });
 
   it('joins what the monsters do into one post', () => {

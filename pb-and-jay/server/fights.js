@@ -3,8 +3,9 @@
 // the campaign log as a post, and keeps everyone's HP up to date.
 import { randomInt } from 'crypto';
 import { Router } from 'express';
-import { MAX_PARTY, autoTurn, createFight, current, describeFight, hpAfter, monstersOf, takeTurn } from '../src/data/fight.js';
-import { SEA_MONSTERS } from '../src/data/seaMonsters.js';
+import { MAX_PARTY, autoTurn, createFight, current, describeFight, fairCount, hpAfter, monstersOf, takeTurn } from '../src/data/fight.js';
+import { MONSTERS } from '../src/data/monsters.js';
+import { placeFor } from './scene.js';
 
 const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 const WORDS_MAX = 1500;
@@ -33,6 +34,19 @@ export async function fightForDM(prisma, campaignId) {
   if (typeof campaignId !== 'string') return null;
   const fight = await prisma.fight.findFirst({ where: { campaignId, turnAt: { gt: new Date(Date.now() - 48 * 60 * 60 * 1000) } }, orderBy: { createdAt: 'desc' } }).catch(() => null);
   return fight ? describeFight({ ...fight.state, status: fight.status }) : null;
+}
+
+/** The campaign's characters, if this person plays in it or runs it. Otherwise nobody. */
+export async function partyFor(prisma, campaignId, user) {
+  if (typeof campaignId !== 'string') return [];
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, include: { characters: { where: { isRetired: false }, orderBy: { createdAt: 'asc' } } } });
+  const allowed = campaign && (user.role === 'SUPER_DM' || [campaign.dmId, campaign.createdById].includes(user.id) || campaign.characters.some(c => c.userId === user.id));
+  return allowed ? campaign.characters : [];
+}
+
+/** A night's sleep: everyone back to full HP, except the dead, who are at 0. */
+export async function restParty(prisma, party) {
+  for (const c of party) await prisma.character.updateMany({ where: { id: c.id, hp: { gt: 0 } }, data: { hp: c.maxHp } });
 }
 
 /** Mounted at /api/campaigns/:id/fight behind requireAuth. */
@@ -78,13 +92,17 @@ export function fightRoutes(prisma) {
 
   router.post('/', route(async (req, res, campaign, may) => {
     if (!may.start) return res.status(403).json({ error: 'Only the DM can start a fight in this campaign.' });
-    const { monster, count, rested = true } = req.body ?? {};
-    if (typeof monster !== 'string' || !Object.hasOwn(SEA_MONSTERS, monster) || !Number.isInteger(count) || count < 1 || count > SEA_MONSTERS[monster].most) return res.status(400).json({ error: 'Pick a monster from the list.' });
+    const { monster, count: asked, rested = true, place, told } = req.body ?? {};
+    const fair = asked === undefined; // the story started it, so make it a close one
+    if (typeof monster !== 'string' || !Object.hasOwn(MONSTERS, monster) || (!fair && (!Number.isInteger(asked) || asked < 1 || asked > MONSTERS[monster].most))) return res.status(400).json({ error: 'Pick a monster from the list.' });
     if (!campaign.characters.length) return res.status(400).json({ error: 'Nobody is in this campaign to fight.' });
     if (campaign.characters.length > MAX_PARTY) return res.status(400).json({ error: `A fight fits ${MAX_PARTY} characters.` });
     if (rested !== true && !campaign.characters.some(c => c.hp > 0)) return res.status(400).json({ error: 'Everyone is down. Let the party rest first.' });
     const spellbook = await prisma.wikiEntry.findMany({ where: { category: 'Spells' } }).then(readSpells);
-    const state = createFight({ characters: campaign.characters, spellbook, monster, count, rested: rested === true }, rng);
+    const label = typeof req.body.label === 'string' ? req.body.label.replace(/[^\p{L}\p{N} '’-]/gu, '').trim().slice(0, 40) : '';
+    const setup = { characters: campaign.characters, spellbook, monster, rested: rested === true };
+    const count = fair ? fairCount(setup, rng) : asked;
+    const state = createFight({ ...setup, count, label, place: placeFor(monster, place), told: told === true }, rng);
     try {
       const fight = await prisma.$transaction(async tx => {
         // activeKey is unique, so a campaign can only have one fight going.
@@ -126,9 +144,9 @@ export function fightRoutes(prisma) {
     const fight = await prisma.fight.findUnique({ where: { activeKey: campaign.id } });
     if (!fight) return res.status(409).json({ error: 'That fight is over.' });
     if (!may.run && fight.startedById !== req.authUser.id) return res.status(403).json({ error: 'Only the DM or whoever started this fight can stop it.' });
-    const { name, plural } = SEA_MONSTERS[fight.state.monster];
-    const state = { ...fight.state, status: 'stopped', beats: [{ by: null, lines: [`The ${monstersOf(fight.state).length > 1 ? plural : name} slip${monstersOf(fight.state).length > 1 ? '' : 's'} away into deeper water. The fight is called off.`] }] };
-    const data = { state, status: 'stopped', activeKey: null, version: fight.version + 1 };
+    const { name, plural } = fight.state;
+    const state = { ...fight.state, status: 'stopped', beats: [{ by: null, lines: [`The ${monstersOf(fight.state).length > 1 ? plural : name} slip${monstersOf(fight.state).length > 1 ? '' : 's'} away. The fight is called off.`] }] };
+    const data = { state, status: 'stopped', activeKey: null, version: fight.version + 1, turnAt: new Date() };
     const done = await prisma.$transaction(async tx => {
       const { count } = await tx.fight.updateMany({ where: { id: fight.id, version: fight.version }, data });
       if (count) await save(tx, campaign.id, state, req.authUser.id);

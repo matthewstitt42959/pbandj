@@ -22,7 +22,7 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
 
   const action = actions.find(a => key(a) === choice) ?? actions[0];
   const group = type => actions.filter(a => a.type === type);
-  const name = id => { const u = state.units[id]; return `${u.id === h.id ? 'Yourself' : u.name} (${u.hp}/${u.maxHp})`; };
+  const name = id => { const u = state.units[id]; const n = u.kind === 'monster' && u.name.match(/^(.*) (\d+)$/); if (n) return `#${n[2]} ${n[1]} (${u.hp}/${u.maxHp})`; return `${u.id === h.id ? 'Yourself' : u.name} (${u.hp}/${u.maxHp})`; };
   const spell = action.type === 'spell' ? h.spells.find(s => s.name === action.id) : null;
   const about = {
     attack: () => { const w = WEAPONS[action.id]; return `${w.dice} ${w.type}${h.attacks > 1 ? `, ${h.attacks} attacks` : ''}`; },

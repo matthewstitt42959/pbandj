@@ -1,4 +1,4 @@
-// Campaign fights: the whole party against real monsters (seaMonsters.js), with D&D rules.
+// Campaign fights: the whole party against real monsters (monsters.js), with D&D rules.
 // Pure functions: no React, no database. Randomness comes in through `rng`. The server runs the
 // real fight, so nobody can choose their own rolls; the browser uses the same code to work out
 // what you can do on your turn and to estimate the odds beforehand.
@@ -9,7 +9,7 @@
 import {
   POWERS, WEAPONS, averageDice, availableLoadout, buildHero, cantripDice, rollDice, signed, slotIndex, weaponMod,
 } from './bossBattle.js';
-import { SEA_MONSTERS } from './seaMonsters.js';
+import { MONSTERS } from './monsters.js';
 
 export const MAX_PARTY = 8;
 const PHYSICAL = ['bludgeoning', 'piercing', 'slashing'];
@@ -43,22 +43,29 @@ function heroUnit(character, spellbook, rested) {
   };
 }
 
-function monsterUnit(key, n, count) {
-  const def = SEA_MONSTERS[key];
-  return { id: `m${n}`, kind: 'monster', def: key, name: count > 1 ? `${def.name} ${n}` : def.name, hp: def.hp, maxHp: def.hp, holding: [], hurtBy: {}, inked: 0, inkUsed: false, burstReady: true };
+function monsterUnit(key, n, count, called) {
+  const def = MONSTERS[key];
+  return { id: `m${n}`, kind: 'monster', def: key, name: count > 1 ? `${called} ${n}` : called, hp: def.hp, maxHp: def.hp, holding: [], hurtBy: {}, inked: 0, inkUsed: false, burstReady: true };
 }
 
-export function createFight({ characters, spellbook, monster, count = 1, rested = true }, rng = Math.random) {
-  const heroes = characters.slice(0, MAX_PARTY).map(c => heroUnit(c, spellbook, rested));
-  const monsters = Array.from({ length: count }, (_, i) => monsterUnit(monster, i + 1, count));
-  const state = { status: 'active', monster, round: 1, turn: -1, order: [], units: {}, beats: [], hurt: 0 };
+/**
+ * `label` lets the story call the monster something else ("Kimerian warlord" for an ogre).
+ * `told` means the Dungeon Master has already described it turning up. Without rest, anyone at 0 HP sits it out.
+ */
+export function createFight({ characters, spellbook, monster, count = 1, rested = true, label, place, told = false }, rng = Math.random) {
+  const def = MONSTERS[monster];
+  const name = label || def.name;
+  const plural = label ? (/s$/i.test(label) ? label : `${label}s`) : def.plural;
+  const heroes = characters.filter(c => rested || (c.hp ?? 1) > 0).slice(0, MAX_PARTY).map(c => heroUnit(c, spellbook, rested));
+  const monsters = Array.from({ length: count }, (_, i) => monsterUnit(monster, i + 1, count, name));
+  const state = { status: 'active', monster, name, plural, place: place ?? (def.sea ? 'water' : 'city'), round: 1, turn: -1, order: [], units: {}, beats: [], hurt: 0 };
   for (const u of [...heroes, ...monsters]) state.units[u.id] = u;
-  const pack = roll20(rng) + SEA_MONSTERS[monster].mods.dex; // one roll for all the monsters
+  const pack = roll20(rng) + def.mods.dex; // one roll for all the monsters
   const rolls = [...heroes.map(h => ({ id: h.id, name: h.name, at: roll20(rng) + h.mods.dex, tie: h.mods.dex })), ...monsters.map(m => ({ id: m.id, name: m.name, at: pack, tie: -9 }))];
   rolls.sort((a, b) => b.at - a.at || b.tie - a.tie);
   state.order = rolls.map(r => r.id);
-  beat(state, null, SEA_MONSTERS[monster].intro);
-  const shown = rolls.filter(r => r.id === 'm1' || !state.units[r.id].def).map(r => `${r.id === 'm1' && count > 1 ? SEA_MONSTERS[monster].plural : r.name} ${r.at}`);
+  beat(state, null, told || label ? (count > 1 ? `${count} ${plural}.` : '') : def.intro);
+  const shown = rolls.filter(r => r.id === 'm1' || !state.units[r.id].def).map(r => `${r.id === 'm1' && count > 1 ? plural : r.name} ${r.at}`);
   line(state, `Initiative: ${shown.join(', ')}.`);
   if (!standing(state).length) { state.status = 'lost'; return state; }
   advance(state, rng);
@@ -128,10 +135,11 @@ export function takeTurn(prev, turn, rng = Math.random) {
   const h = current(s);
   beat(s, h.id, '', turn.words);
   h.dodging = false;
+  h.prone = false; // back on their feet
   if (turn.bonus && h.power !== 'flurry') spendPower(s, h, bonusTarget, rng);
   if (action.type === 'attack') attack(s, h, WEAPONS[action.id], target, rng);
   else if (action.type === 'spell') cast(s, h, h.spells.find(x => x.name === action.id), target, rng);
-  else if (action.type === 'defend') { h.dodging = true; line(s, `${h.name} watches the water and gets ready to move. Attacks against ${h.name} have disadvantage.`); }
+  else if (action.type === 'defend') { h.dodging = true; line(s, `${h.name} watches it closely and gets ready to move. Attacks against ${h.name} have disadvantage.`); }
   else if (action.type === 'escape') breakFree(s, h, h, rng);
   else help(s, h, s.units[target], rng);
   if (turn.bonus && h.power === 'flurry') spendPower(s, h, target, rng);
@@ -148,7 +156,7 @@ function advance(s, rng) {
   while (s.status === 'active') {
     s.turn += 1;
     if (s.turn >= s.order.length) { s.turn = 0; s.round += 1; }
-    if (s.round > ROUND_LIMIT) { s.status = 'lost'; beat(s, null, 'The cold and the dark do what the teeth could not. You have to give up the water.'); return; }
+    if (s.round > ROUND_LIMIT) { s.status = 'lost'; beat(s, null, 'Nobody can lift an arm any more. You have to fall back.'); return; }
     const u = current(s);
     if (u.kind === 'monster') { if (u.hp > 0) monsterTurn(s, u, rng); }
     else if (isDown(u)) deathSave(s, u, rng);
@@ -165,13 +173,16 @@ function advance(s, rng) {
 
 function ended(s) {
   if (s.status !== 'active') return true;
-  const { name, plural } = SEA_MONSTERS[s.monster];
+  const { name, plural } = s;
+  const wet = MONSTERS[s.monster].sea;
   if (!alive(s).length) {
     s.status = 'won';
-    beat(s, null, monstersOf(s).length > 1 ? `The last of the ${plural} rolls over and sinks. The water goes quiet.` : `The ${name} shudders, lets go of the world, and sinks. The water goes quiet.`);
+    const fallen = heroesOf(s).filter(isDown);
+    beat(s, null, `${monstersOf(s).length > 1 ? `The last of the ${plural}` : `The ${name}`} ${wet ? 'shudders, lets go of the world, and sinks. The water goes quiet.' : 'goes down and does not get up. It is suddenly very quiet.'}`);
+    for (const h of fallen) { h.hp = 1; line(s, `${h.name} is helped back up, barely: 1 HP.`); }
   } else if (!standing(s).length) {
     s.status = 'lost';
-    beat(s, null, 'Nobody is left standing. The water closes over all of it.');
+    beat(s, null, wet ? 'Nobody is left standing. The water closes over all of it.' : 'Nobody is left standing.');
   }
   return s.status !== 'active';
 }
@@ -183,19 +194,19 @@ const dice = text => `🎲 ${text}`;
 // What a turn looked like, for companions and for players who only picked a move.
 const TOLD = {
   melee: {
-    kill: ['{h} plants a boot on {f} and finishes it.', '{h} waits for the gap, takes it, and {f} stops moving.', 'One clean stroke from {h}. {f} slides back into the water.'],
-    hit: ['{h} leans out over the rail and makes it count.', '{h} meets {f} head on and opens it up.', '{h} gets in close, closer than anyone should, and strikes.', 'Salt in their eyes, {h} swings anyway and feels it land.'],
-    miss: ['{h} swings hard. The deck tilts harder.', '{h} cuts nothing but spray.', '{f} rolls away from {h} as if it saw that coming.', '{h} slips, swears, and recovers.'],
+    kill: ['{h} plants a boot on {f} and finishes it.', '{h} waits for the gap, takes it, and {f} stops moving.', 'One clean stroke from {h}. {f} drops.'],
+    hit: ['{h} steps in and makes it count.', '{h} meets {f} head on and opens it up.', '{h} gets in close, closer than anyone should, and strikes.', 'Half blind with sweat, {h} swings anyway and feels it land.'],
+    miss: ['{h} swings hard and hits nothing.', '{h} cuts only the dark.', '{f} rolls away from {h} as if it saw that coming.', '{h} slips, swears, and recovers.'],
   },
   ranged: {
-    kill: ['{h} lets out a breath, lets go, and {f} sinks.', 'The last shot is from {h}. It is enough.'],
-    hit: ['{h} braces on a tyre and puts one into {f}.', '{h} waits for the swell to lift, then fires.', '{h} finds the soft part of {f}.'],
-    miss: ['The boat drops as {h} fires. The sea takes the shot.', '{h} rushes it. Wide.', 'It skips off the water a foot from {f}.'],
+    kill: ['{h} lets out a breath, lets go, and {f} falls.', 'The last shot is from {h}. It is enough.'],
+    hit: ['{h} braces and puts one into {f}.', '{h} waits half a breath, then fires.', '{h} finds the soft part of {f}.'],
+    miss: ['{f} moves just as {h} fires.', '{h} rushes it. Wide.', 'The shot from {h} kicks up dirt a foot from {f}.'],
   },
   spell: {
     kill: ['{h} says the last word quietly, and {f} comes apart.', 'Light, then silence. {h} lowers a shaking hand.'],
-    hit: ['The air bends around {h}, and {f} pays for it.', '{h} drags the power up and throws it.', 'For a second the whole sea is lit, and {h} is at the middle of it.'],
-    miss: ['The words are right. The aim is not. {h} watches it fizzle out in the dark.', 'The power leaves {h} and hits only water.', '{f} dives under the worst of it.'],
+    hit: ['The air bends around {h}, and {f} pays for it.', '{h} drags the power up and throws it.', 'For a second everything is lit, and {h} is at the middle of it.'],
+    miss: ['The words are right. The aim is not. {h} watches it fizzle out in the dark.', 'The power leaves {h} and finds nobody.', '{f} ducks under the worst of it.'],
   },
 };
 function narrate(before, s, h, action, rng) {
@@ -254,7 +265,7 @@ function heroAdvantage(h, foe) {
 }
 
 function swing(s, h, w, foe, rng) {
-  const def = SEA_MONSTERS[foe.def];
+  const def = MONSTERS[foe.def];
   const mod = weaponMod(h, w);
   const bonus = mod + h.prof + (h.style === 'archery' && w.ranged ? 2 : 0);
   const [adv, dis] = heroAdvantage(h, foe);
@@ -279,8 +290,8 @@ function spirits(s, h, targetId, rng) {
     const bonus = h.prof + h.mods[h.cast];
     const roll = d20(rng, false, foe.inked > 0);
     const crit = roll === 20;
-    const lead = `The ${name} at ${foe.name}: ${roll}${signed(bonus)} = ${roll + bonus} against AC ${SEA_MONSTERS[foe.def].ac}`;
-    if (roll === 1 || (!crit && roll + bonus < SEA_MONSTERS[foe.def].ac)) line(s, dice(`${lead}. Miss.`));
+    const lead = `The ${name} at ${foe.name}: ${roll}${signed(bonus)} = ${roll + bonus} against AC ${MONSTERS[foe.def].ac}`;
+    if (roll === 1 || (!crit && roll + bonus < MONSTERS[foe.def].ac)) line(s, dice(`${lead}. Miss.`));
     else wound(s, h, foe, rollDice(hits, rng, { crit }), 'force', lead, crit, rng);
   }
 }
@@ -296,7 +307,7 @@ function cast(s, h, spell, targetId, rng) {
   const amount = cantripDice(spell, h.level);
   const mark = crit => (h.marked ? rollDice('1d6', rng, { crit }) : 0);
   for (const foe of spell.area ? alive(s) : [bestFoe(s, targetId)]) {
-    const def = SEA_MONSTERS[foe.def];
+    const def = MONSTERS[foe.def];
     if (spell.save) {
       const dc = 8 + h.prof + mod;
       const roll = roll20(rng) + (def.saves?.[spell.save] ?? def.mods[spell.save]);
@@ -310,7 +321,7 @@ function cast(s, h, spell, targetId, rng) {
       for (let i = 0; i < (spell.rays ?? 1); i++) {
         const at = bestFoe(s, foe.id);
         if (!at) return;
-        const ac = SEA_MONSTERS[at.def].ac;
+        const ac = MONSTERS[at.def].ac;
         const [adv, dis] = heroAdvantage(h, at);
         const roll = d20(rng, adv || h.surging, dis);
         const crit = roll === 20;
@@ -323,17 +334,26 @@ function cast(s, h, spell, targetId, rng) {
 }
 
 function wound(s, h, foe, raw, type, lead, crit, rng, byWeapon = false) {
-  const def = SEA_MONSTERS[foe.def];
+  const def = MONSTERS[foe.def];
   const none = def.immune?.includes(type);
   const half = !none && (def.resist?.includes(type) || (byWeapon && def.resistWeapons?.includes(type)));
-  const dmg = none ? 0 : half ? Math.floor(raw / 2) : raw;
+  const twice = def.vulnerable?.includes(type);
+  const dmg = none ? 0 : half ? Math.floor(raw / 2) : twice ? raw * 2 : raw;
+  const before = foe.hp;
   foe.hp = Math.max(0, foe.hp - dmg);
   foe.hurtBy[h.id] = (foe.hurtBy[h.id] ?? 0) + dmg;
-  line(s, dice(`${lead}. ${crit ? 'CRITICAL HIT' : 'Hit'} for ${dmg} ${type}${none ? ' (it can\'t be hurt by that)' : half ? ' (it resists, half damage)' : ''}. ${foe.hp > 0 ? `${foe.name}: ${foe.hp}/${foe.maxHp} HP.` : `${foe.name} is dead.`}`));
+  if (dmg && (type === 'fire' || type === 'acid')) foe.burned = true;
+  let refuses = '';
+  if (before > 0 && foe.hp <= 0) {
+    if (def.fortitude && type !== 'radiant' && !crit && roll20(rng) + def.mods.con >= 5 + dmg) refuses = 'It gets back up. 1 HP.';
+    else if (def.relentless && dmg <= 10 && !foe.shrugged) { foe.shrugged = true; refuses = 'It will not go down. 1 HP.'; }
+    if (refuses) foe.hp = 1;
+  }
+  line(s, dice(`${lead}. ${crit ? 'CRITICAL HIT' : 'Hit'} for ${dmg} ${type}${none ? ' (it can\'t be hurt by that)' : half ? ' (it resists, half damage)' : twice ? ' (double damage)' : ''}. ${refuses || (foe.hp > 0 ? `${foe.name}: ${foe.hp}/${foe.maxHp} HP.` : `${foe.name} is dead.`)}`));
   if (foe.hp <= 0) for (const id of foe.holding.splice(0)) { s.units[id].heldBy = null; line(s, `${s.units[id].name} is free.`); }
 }
 
-const holdDc = (s, held) => { const def = SEA_MONSTERS[s.units[held.heldBy].def]; return def.attacks.find(a => a.grab)?.grab ?? def.burst.grab; };
+const holdDc = (s, held) => { const def = MONSTERS[s.units[held.heldBy].def]; return def.attacks.find(a => a.grab)?.grab ?? def.burst.grab; };
 
 function breakFree(s, by, held, rng) {
   const dc = holdDc(s, held);
@@ -369,10 +389,16 @@ function deathSave(s, h, rng) {
 
 // ── Monsters ────────────────────────────────────────────────────────────────
 function monsterTurn(s, m, rng) {
-  const def = SEA_MONSTERS[m.def];
+  const def = MONSTERS[m.def];
   const say = (text, t) => line(s, text.replaceAll('{m}', monstersOf(s).length > 1 ? m.name : `the ${m.name}`).replaceAll('{t}', t?.name ?? '').replace(/^./, c => c.toUpperCase()));
   beat(s, m.id);
   if (m.inked > 0) m.inked -= 1;
+  if (def.regen && !m.burned && m.hp < m.maxHp) {
+    const got = Math.min(def.regen, m.maxHp - m.hp);
+    m.hp += got;
+    line(s, `${m.name}'s wounds close. It heals ${got} HP (${m.hp}/${m.maxHp}). Fire or acid would stop that.`);
+  }
+  m.burned = false;
 
   if (def.burst) {
     // Whoever it is already drowning gets hurt first.
@@ -402,10 +428,14 @@ function monsterTurn(s, m, rng) {
 
   const target = prey(s, m, def, rng);
   let told = false;
+  let first = null;
   for (const a of def.attacks) {
-    const t = target.hp > 0 ? target : m.holding.length ? null : prey(s, m, def, rng);
+    const others = def.spread && first ? standing(s).filter(h => h.id !== first) : null; // these two attacks can't share a target
+    if (others && !others.length) return;
+    const t = others ? pick(others, rng) : target.hp > 0 ? target : m.holding.length ? null : prey(s, m, def, rng);
     if (!t) return;
-    const adv = t.heldBy || m.inked > 0 || (def.packTactics && alive(s).length > 1) || (def.bloodFrenzy && t.hp < t.maxHp);
+    first ??= t.id;
+    const adv = t.heldBy || t.prone || m.inked > 0 || (def.packTactics && alive(s).length > 1) || (def.bloodFrenzy && t.hp < t.maxHp);
     const roll = d20(rng, adv, t.dodging);
     const crit = roll === 20;
     const hit = crit || (roll !== 1 && roll + a.hit >= t.ac);
@@ -414,6 +444,17 @@ function monsterTurn(s, m, rng) {
     const lead = `${a.name}: ${roll}+${a.hit} = ${roll + a.hit} against ${t.name}'s AC ${t.ac}`;
     if (!hit) { line(s, dice(`${lead}. Miss.`)); continue; }
     hurt(s, t, rollDice(a.dice, rng, { crit }), a.type, `${lead}. ${crit ? 'CRITICAL HIT' : 'Hit'}`);
+    if (a.extra && t.hp > 0) hurt(s, t, rollDice(a.extra.dice, rng, { crit }), a.extra.type, `And ${a.extra.type}`);
+    if (a.poison && t.hp > 0) {
+      const save = roll20(rng) + t.saves.con;
+      const ok = save >= a.poison.dc;
+      const full = rollDice(a.poison.dice, rng);
+      hurt(s, t, ok ? Math.floor(full / 2) : full, 'poison', `Poison: ${t.name} rolls ${save} against DC ${a.poison.dc} and ${ok ? 'takes half' : 'fails'}`);
+    }
+    if (a.prone && t.hp > 0 && !t.prone) {
+      const save = roll20(rng) + t.saves.str;
+      if (save < a.prone) { t.prone = true; line(s, dice(`${t.name} rolls ${save} against DC ${a.prone} and is knocked down. Attacks against ${t.name} have advantage until they get up.`)); }
+    }
     if (a.grab && t.hp > 0 && !t.heldBy) { t.heldBy = m.id; m.holding.push(t.id); line(s, `${t.name} is grabbed, and restrained. Escape DC ${a.grab}.`); }
     if (!standing(s).length) return;
   }
@@ -442,7 +483,7 @@ function hurt(s, h, raw, type, lead) {
   let end = `${h.name}: ${h.hp}/${h.maxHp} HP.`;
   if (h.hp <= 0) {
     if (h.heldBy) letGo(s, h);
-    Object.assign(h, { raging: false, hidden: false, dodging: false, spirit: false, called: null, dead: over >= h.maxHp });
+    Object.assign(h, { raging: false, hidden: false, dodging: false, prone: false, spirit: false, called: null, dead: over >= h.maxHp });
     end = h.dead ? `${h.name} is killed outright.` : `${h.name} goes DOWN.`;
   }
   line(s, dice(`${lead} for ${dmg} ${type}${half ? ' (halved)' : ''}${soaked ? `, ${soaked} soaked by the ward` : ''}. ${end}`));
@@ -457,7 +498,7 @@ export function autoTurn(s) {
   const foes = alive(s).sort((a, b) => a.hp - b.hp);
   const holder = foes.find(f => friends.some(o => o.heldBy === f.id));
   const foe = holder ?? foes[0];
-  const def = SEA_MONSTERS[foe.def];
+  const def = MONSTERS[foe.def];
   const turn = {};
 
   if (bonus) {
@@ -495,6 +536,17 @@ export function winChance(setup, fights = 200, rng = Math.random) {
   return won / fights;
 }
 
+/** How many of a monster make the closest fight for this party: about two wins in three. */
+export function fairCount(setup, rng = Math.random) {
+  let best = { count: 1, off: Infinity };
+  for (let count = 1; count <= MONSTERS[setup.monster].most; count++) {
+    const p = winChance({ ...setup, count }, 60, rng);
+    if (Math.abs(p - 0.65) < best.off) best = { count, off: Math.abs(p - 0.65) };
+    if (p < 0.5) break; // more of them only gets worse
+  }
+  return best.count;
+}
+
 /** HP each character is left with. Winners get the fallen up; a lost party washes ashore. The dead stay at 0. */
 export function hpAfter(s) {
   return heroesOf(s).map(h => ({ id: h.id, hp: h.dead ? 0 : s.status === 'active' ? h.hp : Math.max(1, h.hp) }));
@@ -502,7 +554,7 @@ export function hpAfter(s) {
 
 /** The fight in a few lines, for the AI Dungeon Master. */
 export function describeFight(s) {
-  const what = `${monstersOf(s).length} x ${SEA_MONSTERS[s.monster].name}`;
+  const what = `${monstersOf(s).length} x ${s.name}`;
   const party = heroesOf(s).map(h => `${h.name} ${h.dead ? 'DEAD' : `${h.hp}/${h.maxHp} HP`}`).join(', ');
   const foes = monstersOf(s).map(m => `${m.name} ${m.hp > 0 ? `${m.hp}/${m.maxHp} HP` : 'dead'}`).join(', ');
   const result = { active: 'still going', won: 'the party WON', lost: 'the party LOST', stopped: 'called off, nobody won' }[s.status];

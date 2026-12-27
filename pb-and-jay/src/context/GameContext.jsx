@@ -707,12 +707,14 @@ export function GameProvider({ children }) {
 
       dispatch({ type: 'SET_LOADING_PLAYER', index: null });
 
+      let next; // what the DM wants to happen now: a fight, or a night's rest
       try {
-        const { narrative, facts } = await withRetry(() =>
+        const { narrative, facts, fight, rested } = await withRetry(() =>
           requestDMResponse({ campaign, posts: runningPosts, characters, worldFacts, allActed: characters.some(c => c.isAI) })
         );
         await addPost('DM', narrative, 'dm');
         if (facts?.length) dispatch({ type: 'ADD_WORLD_FACTS', facts });
+        next = { fight, rested };
       } catch (err) {
         dispatch({ type: 'SET_LOADING_DM', loading: false, error: 'DM response failed — tap "Get DM Response" to retry.' });
         return;
@@ -720,6 +722,7 @@ export function GameProvider({ children }) {
 
       dispatch({ type: 'SET_LOADING_DM', loading: false, error: null });
       dispatch({ type: 'CLEAR_ROUND' });
+      return next;
     },
     [state, addPost]
   );

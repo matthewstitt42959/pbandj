@@ -18,7 +18,7 @@ function describeCharacter(c) {
   return `${c.name} (${c.pronouns || 'they/them'}, ${bits})${extras ? `\n  ${extras}` : ''}`;
 }
 
-export function buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight }) {
+export function buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight, sceneRules = '' }) {
   const characterSummary = characters
     .map(describeCharacter)
     .join('\n');
@@ -56,7 +56,7 @@ ${wiki ? `\nWORLD WIKI (persistent lore — always true):\n${wiki}` : ''}
 ${fight ? `
 LATEST FIGHT (played out with real dice; these numbers are fact):
 ${fight}
-Never change who was hit, hurt, killed or saved, and never invent extra attacks or damage. Show what it cost them: wounds, fear, who nearly died, what the water took. If it is still going, do not decide how it ends.
+Never change who was hit, hurt, killed or saved, and never invent extra attacks or damage. Show what it cost them: wounds, fear, who nearly died, what was lost. If it is over, this is the aftermath: do not start another fight in this reply.
 ` : ''}
 RECENT POSTS:
 ${recentPosts || 'Game just started.'}
@@ -114,5 +114,7 @@ Ruin — Exhaustion 1 [-2 to d20 rolls, -5' Speed]
 If something genuinely important was established (an NPC, a location, a plot fact), add one line at the very end in this exact format:
 [WORLD: Title | Brief fact]
 
-Skip it entirely if nothing notable happened. Max 1 per response.`;
+Skip it entirely if nothing notable happened. Max 1 per response.
+
+${sceneRules}`;
 }

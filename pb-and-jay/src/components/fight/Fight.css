@@ -2,12 +2,14 @@
 .fight { margin-bottom: 0.4rem; flex-shrink: 0; scroll-margin-top: 4.5rem; }
 .fight-scene { --px: 1px; position: relative; height: calc(176 * var(--px)); max-width: calc(420 * var(--px)); margin: 0 auto; overflow: hidden; border-radius: 8px; background: #0b1230 center / cover; image-rendering: pixelated; }
 .fight-scene img { image-rendering: pixelated; }
-.fight-foe { position: absolute; width: calc(128 * var(--px) * var(--size)); height: calc(112 * var(--px) * var(--size)); padding: 0; background: none; border: 0; cursor: pointer; transition: opacity 0.9s, transform 0.9s; animation: fight-bob 2.6s ease-in-out infinite; }
+.fight-foe { position: absolute; width: calc(128 * var(--px) * var(--size)); height: calc(112 * var(--px) * var(--size)); padding: 0; background: none; border: 0; cursor: pointer; transition: opacity 0.9s, transform 0.9s; }
+.fight-scene--wet .fight-foe { animation: fight-bob 2.6s ease-in-out infinite; }
 .fight-foe:nth-of-type(2n) { animation-delay: -1.2s; }
 .fight-foe:disabled { cursor: default; }
-.fight-foe img { width: 100%; height: 100%; }
+.foe { display: block; position: relative; width: 100%; height: 100%; }
+.foe img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; }
 .fight-foe:focus-visible { outline: 2px solid #ffd866; }
-.fight-foe--gone { opacity: 0; transform: translateY(40%); animation: none; }
+.fight-scene .fight-foe--gone { opacity: 0; transform: translateY(40%); animation: none; }
 .fight-foe--ink img { filter: brightness(0.25); }
 .fight-foe--aim::after { content: '▼'; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); color: #ffd866; font-size: 0.9rem; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .fight-hero { position: absolute; width: calc(96 * var(--px)); height: calc(76 * var(--px)); }
@@ -18,11 +20,11 @@
 .fight-pop { position: absolute; z-index: 9; top: 12%; left: 50%; font: 700 1.05rem ui-monospace, Menlo, Consolas, monospace; color: #ff8a76; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; animation: fight-rise 1.6s ease-out both; }
 .fight-pop--heal { color: #8df09a; }
 .fight-round { position: absolute; top: 6px; right: 8px; font-size: 0.75rem; color: #dfe5ff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-.fight-stop { position: absolute; z-index: 5; left: 6px; bottom: 6px; min-height: 32px; padding: 0 0.6rem; font: inherit; font-size: 0.75rem; color: #dfe5ff; background: rgba(8, 12, 32, 0.75); border: 1px solid rgba(223, 229, 255, 0.4); border-radius: 6px; cursor: pointer; }
+.fight-stop { position: absolute; z-index: 5; left: 6px; top: 6px; min-height: 32px; padding: 0 0.6rem; font: inherit; font-size: 0.75rem; color: #dfe5ff; background: rgba(8, 12, 32, 0.75); border: 1px solid rgba(223, 229, 255, 0.4); border-radius: 6px; cursor: pointer; }
 @keyframes fight-bob { 50% { transform: translateY(4px); } }
 @keyframes fight-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 @keyframes fight-rise { from { transform: translate(-50%, 8px); } to { transform: translate(-50%, -26px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .fight-foe, .fight-hit, .fight-hero--held .bb-figure { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fight-scene--wet .fight-foe, .fight-hit, .fight-hero--held .bb-figure { animation: none; } }
 
 .fight-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.4rem; }
 .fight-cards ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
@@ -64,7 +66,8 @@
 .fight-start__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.4rem; }
 .fight-start__list button { width: 100%; display: flex; align-items: center; gap: 0.6rem; text-align: left; font: inherit; color: #e8e6f0; background: rgba(0, 0, 0, 0.25); border: 1px solid transparent; border-radius: 6px; padding: 0.3rem 0.6rem; cursor: pointer; min-height: 52px; }
 .fight-start__list button[aria-pressed='true'] { border-color: #ffc857; background: rgba(255, 200, 87, 0.1); }
-.fight-start__list img { width: 51px; height: 45px; flex: none; }
+.fight-start__list .foe { width: 51px; height: 45px; flex: none; }
+.fight-start h5 { margin: 0.2rem 0 0.4rem; font-size: 0.8rem; color: #b6bbd0; }
 .fight-start__list span { flex: 1; min-width: 0; }
 .fight-start__list small { display: block; color: #a4aac2; font-size: 0.75rem; }
 .fight-odds { font-style: normal; font-size: 0.78rem; font-weight: 600; }

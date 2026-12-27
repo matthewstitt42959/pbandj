@@ -115,6 +115,7 @@ const GameBoard = () => {
 
   // Load real campaign characters whenever the active campaign changes, and again when a fight
   // starts or ends, because fights change everyone's HP
+  const [rests, setRests] = useState(0); // goes up when the DM lets the party sleep
   const fight = useFight(user ? campaign?.id : null, () => refreshPosts());
   const fighting = fight.fight?.status === 'active';
   useEffect(() => {
@@ -122,7 +123,7 @@ const GameBoard = () => {
     authFetch(`/api/campaigns/${campaign.id}/characters`)
       .then(chars => loadCampaignCharacters(chars, user.id))
       .catch(() => {});
-  }, [campaign?.id, user?.id, fight.fight?.id, fight.fight?.status]);
+  }, [campaign?.id, user?.id, fight.fight?.id, fight.fight?.status, rests]);
   const [fightOpen, setFightOpen] = useState(false);
   const [aim, setAim] = useState(null);
   const [hiddenFight, setHiddenFight] = useState(null); // a finished fight the player has put away
@@ -132,7 +133,14 @@ const GameBoard = () => {
   const hasOwnCharacter = !!myCharacter;
 
   // For AI mode: only require the current viewer's character to have posted
-  const allHumansPosted = !myCharacter || roundPosters.includes(myCharacter.name);
+  // (a battle that just ended counts: the DM can carry on straight from it)
+  const afterFight = Boolean(fight.fight) && !fighting && posts.length > 0 && posts.at(-1).timestamp <= new Date(fight.fight.turnAt).getTime() + 500;
+  const allHumansPosted = !myCharacter || afterFight || roundPosters.includes(myCharacter.name);
+  const playRound = async () => {
+    const next = await runAiRound();
+    if (next?.fight) await fight.send('', { ...next.fight, rested: false, told: true });
+    if (next?.rested) setRests(n => n + 1);
+  };
   const [activeTab, setActiveTab] = useState('stats');
   // Characters may not be loaded on first render, so always start as 'character' and
   // flip to 'dm' only for DMs that truly have no character after the fetch resolves.
@@ -421,7 +429,7 @@ const GameBoard = () => {
               <div className="dm-scene-starters">
                 <span className="dm-scene-label">Scene starters</span>
                 {[
-                  { label: 'Combat starts', text: 'Roll for initiative.' },
+                  { label: 'Combat starts', fight: true },
                   { label: 'Enter location', text: 'You push through and stop.\n\n' },
                   { label: 'NPC speaks', text: '"Listen carefully," they say, dropping their voice. "What I\'m about to tell you doesn\'t leave this room."\n\n' },
                   { label: 'Scene ends', text: 'The immediate threat has passed. For now.\n\n' },
@@ -433,7 +441,7 @@ const GameBoard = () => {
                   <button
                     key={s.label}
                     className="btn btn--ghost btn--xs"
-                    onClick={() => setAssistInsert({ text: s.text, ts: Date.now() })}
+                    onClick={() => (s.fight ? setFightOpen(true) : setAssistInsert({ text: s.text, ts: Date.now() }))}
                   >
                     {s.label}
                   </button>
@@ -525,7 +533,7 @@ const GameBoard = () => {
               <div className="dm-response-row">
                 <button
                   className="btn btn--primary"
-                  onClick={aiLocked && !aiAuthenticated ? () => setShowUnlockModal(true) : runAiRound}
+                  onClick={aiLocked && !aiAuthenticated ? () => setShowUnlockModal(true) : playRound}
                   disabled={isLoadingDM || (!allHumansPosted && aiAuthenticated)}
                   title={
                     aiLocked && !aiAuthenticated ? 'Unlock AI DM first'
@@ -535,11 +543,13 @@ const GameBoard = () => {
                 >
                   {isLoadingDM ? 'DM is responding...'
                     : aiLocked && !aiAuthenticated ? '🔒 Unlock AI DM'
+                    : afterFight ? 'Continue the story'
                     : 'Get DM Response'}
                 </button>
                 {!allHumansPosted && aiAuthenticated && !isLoadingDM && (
                   <span className="dm-response-hint">Post your action first</span>
                 )}
+                {fight.error && !fightOpen && <p className="dm-response-error">The battle could not start: {fight.error}</p>}
                 {dmError && (
                   <p className="dm-response-error">{dmError}</p>
                 )}
