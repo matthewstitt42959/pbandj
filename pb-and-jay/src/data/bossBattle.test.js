@@ -109,6 +109,13 @@ describe('the Conductor', () => {
   });
 });
 
+it('records boss HP on every event so the screen can count it down', () => {
+  const s = act(parked(), { type: 'attack', id: 'greatsword' }, always(15));
+  const hit = s.events.find(e => e.kind === 'hit');
+  expect(hit.bossHp).toBe(200 - hit.amount);
+  expect(s.events.at(-1).bossHp).toBe(s.boss.hp);
+});
+
 describe('turns', () => {
   it('lets a bonus action happen without ending the turn, once', () => {
     const s = act(parked({}, { hp: 2 }), { type: 'power' }, always(10));

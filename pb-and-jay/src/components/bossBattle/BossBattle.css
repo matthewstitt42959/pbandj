@@ -43,6 +43,10 @@
 .bb-unknown { color: #8f99d6; }
 
 /* scene */
+.bb-foe { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.2rem 1rem; margin-bottom: 0.5rem; }
+.bb-foe b { font-size: 1.25rem; }
+.bb-foe__bar { grid-column: 1 / -1; height: 14px; border: 2px solid #f4f5ff; border-radius: 4px; background: #14183a; overflow: hidden; }
+.bb-foe__bar div { height: 100%; background: #e2513a; transition: width 0.4s; }
 .bb-scene {
   position: relative; height: clamp(230px, 44vw, 330px); overflow: hidden; background: #05060d;
   border: 3px solid #f4f5ff; border-radius: 8px; --glow: rgba(255, 216, 102, 0.2);

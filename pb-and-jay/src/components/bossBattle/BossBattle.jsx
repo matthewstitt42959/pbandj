@@ -233,10 +233,15 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const active = playing && shown > 0 ? event : null;
   const fresh = active ? `${state.round}-${shown}` : 'idle';
   const pose = heroHp <= 0 ? 'down' : active && ['hit', 'miss'].includes(active.kind) ? 'attack' : 'stand';
-  const wounded = phase === 1 ? 'He is badly hurt.' : 'He is not worried.';
+  const bossHp = view ? view.bossHp : playing ? boss.maxHp : boss.hp;
 
   return (
     <div className="bb bb--fight">
+      <div className="bb-foe">
+        <strong>{CONDUCTOR.name}</strong>
+        <span>HP <b>{bossHp}</b>/{boss.maxHp}</span>
+        <div className="bb-foe__bar"><div style={{ width: `${bossHp / boss.maxHp * 100}%` }} /></div>
+      </div>
       <div className={`bb-scene${active?.big ? ' bb-scene--quake' : ''}${dark ? ' bb-scene--dark' : ''}${raised ? ` bb-scene--${raised}` : ''}`} onClick={skip}>
         <div className="bb-sky" /><div className="bb-rails" />
         <div className={`bb-boss${active?.kind === 'hit' ? ' bb-hit' : ''}${active?.kind === 'boss' ? ' bb-lunge' : ''}`}>
@@ -267,7 +272,6 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
           <span>HP <b className={heroHp <= hero.maxHp * 0.3 ? 'bb-low' : ''}>{heroHp}</b>/{hero.maxHp}{heroTemp > 0 && ` +${heroTemp}`}</span>
           <span>AC {hero.ac}</span>
           {hero.cast && <span>Slots {hero.slots.reduce((a, b) => a + b, 0)}</span>}
-          <span className="bb-dim">{wounded}</span>
         </div>
       </div>
 

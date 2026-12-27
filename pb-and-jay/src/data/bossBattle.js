@@ -284,7 +284,7 @@ export function createBattle(character, loadout, rng = Math.random, { boss = CON
 }
 
 function freshTurn() { return { bonus: true, dodging: false }; }
-function say(s, kind, text, extra) { s.events.push({ kind, text, ...extra, heroHp: s.hero.hp, heroTemp: s.hero.temp, raised: s.boss.raised, open: s.boss.open > 0 || s.boss.reeling, phase: s.boss.phase, bossDown: s.boss.hp <= 0 }); }
+function say(s, kind, text, extra) { s.events.push({ kind, text, ...extra, heroHp: s.hero.hp, heroTemp: s.hero.temp, raised: s.boss.raised, open: s.boss.open > 0 || s.boss.reeling, phase: s.boss.phase, bossHp: s.boss.hp, bossDown: s.boss.hp <= 0 }); }
 function learn(s, id) { if (!s.notes.includes(id)) s.notes.push(id); }
 
 /** The line on screen that hints at his next move. */
