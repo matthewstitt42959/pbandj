@@ -193,7 +193,7 @@ const DmPage = () => {
   const { user, authFetch } = useAuth();
   const {
     campaign, characters, benchedCompanions,
-    levelUpParty, markSessionComplete, updateCharacter,
+    markSessionComplete, updateCharacter,
     addToParty, benchCompanion, createCompanion, deleteCompanion,
     sessionsAtLevel, totalSessions,
   } = useGame();
@@ -364,8 +364,6 @@ const DmPage = () => {
     setNewPersonality('');
     setShowCreateForm(false);
   };
-  const [leveling, setLeveling] = useState(false);
-  const [levelMsg, setLevelMsg] = useState('');
 
   if (!user) return <Navigate to="/login" />;
   if (user.role === 'PLAYER') return <Navigate to="/dashboard" />;
@@ -373,23 +371,6 @@ const DmPage = () => {
   const aiCompanions = characters.filter(c => c.isAI);
   const humanChars = characters.filter(c => !c.isAI);
   const currentLevel = characters[0]?.level ?? 1;
-
-  const handleLevelUp = async () => {
-    if (!window.confirm(`Level up everyone in this campaign from ${currentLevel} → ${currentLevel + 1}? This cannot be undone.`)) return;
-    setLeveling(true);
-    setLevelMsg('');
-    try {
-      // Level up DB characters (human players)
-      await authFetch(`/api/campaigns/${campaign.id}/levelup`, { method: 'POST' });
-      // Level up all characters in game state (human + AI companions)
-      levelUpParty();
-      setLevelMsg(`Party leveled up to ${currentLevel + 1}!`);
-    } catch (err) {
-      setLevelMsg('Error: ' + err.message);
-    } finally {
-      setLeveling(false);
-    }
-  };
 
   const handleUpdateCompanion = (gameIndex, updates) => {
     updateCharacter(gameIndex, updates);
@@ -446,28 +427,12 @@ const DmPage = () => {
               {totalSessions > 0 && <span className="dm-session-total"> · {totalSessions} total</span>}
             </p>
             {sessionsAtLevel >= sessionsRecommended(currentLevel) && (
-              <p className="dm-session-nudge">✦ Party may be ready to level up</p>
+              <p className="dm-session-nudge">✦ Party may be ready to level up. The button is on the Game Board, under Party.</p>
             )}
             <button className="btn btn--ghost btn--sm" onClick={markSessionComplete}>
               Mark Session Complete
             </button>
           </div>
-
-          {/* Level up */}
-          <div className="dm-level-actions">
-            {levelMsg && (
-              <p className={`dm-level-msg ${levelMsg.startsWith('Error') ? 'dm-level-msg--err' : 'dm-level-msg--ok'}`}>
-                {levelMsg}
-              </p>
-            )}
-            <button className="btn btn--primary" onClick={handleLevelUp} disabled={leveling || !campaign?.id}>
-              {leveling ? 'Leveling up...' : `Level Up Party → ${currentLevel + 1}`}
-            </button>
-            <p className="dm-level-hint">
-              Levels all characters simultaneously and resets the session counter.
-            </p>
-          </div>
-
         </div>
       </section>
 

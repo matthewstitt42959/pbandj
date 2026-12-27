@@ -118,6 +118,7 @@ const GameBoard = () => {
     deletePost,
     updateCharacterStatus,
     refreshPosts,
+    levelUpParty,
   } = useGame();
 
   const { user, authFetch } = useAuth();
@@ -349,7 +350,7 @@ const GameBoard = () => {
             </div>
           ))}
 
-          {(isAiCampaign || isDm) && !fighting && characters.length > 0 && <LevelUp key={campaign.id} campaignId={campaign.id} me={myCharacter} onDone={() => setRests(n => n + 1)} />}
+          {(isAiCampaign || isDm) && !fighting && characters.length > 0 && <LevelUp key={campaign.id} campaignId={campaign.id} me={myCharacter} onDone={() => { levelUpParty(); setRests(n => n + 1); }} />}
 
           <DiceRoller onRollResult={handleDiceRoll} />
         </aside>
