@@ -6,7 +6,8 @@ import './Navbar.css';
 
 const Navbar = () => {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { user, signOut } = useAuth();
+  const { user, archive, signOut } = useAuth();
+  const signInLabel = archive ? 'Start playing' : 'Sign up / Log in';
   const close = () => setMenuOpen(false);
 
   const handleSignOut = () => { close(); signOut(); };
@@ -48,7 +49,7 @@ const Navbar = () => {
             </>
           ) : (
             <NavLink to="/login" className="nav-auth__btn nav-auth__btn--signin" onClick={close}>
-              Sign up / Log in
+              {signInLabel}
             </NavLink>
           )}
           <button className="hamburger" onClick={() => setMenuOpen(p => !p)} aria-label="Toggle Menu">
@@ -79,7 +80,7 @@ const Navbar = () => {
               <li><button className="nav-mobile-signout" onClick={handleSignOut}>Sign out</button></li>
             </>
           ) : (
-            <li><NavLink to="/login" onClick={close}>Sign up / Log in</NavLink></li>
+            <li><NavLink to="/login" onClick={close}>{signInLabel}</NavLink></li>
           )}
         </ul>
       )}

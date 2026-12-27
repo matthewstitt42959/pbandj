@@ -17,6 +17,18 @@ not worth renaming on a live app for existing bookmarks/links, but **new PB & Ja
 features should still conceptually belong to PB & Jay**, not be mistaken for
 arcade-wide routes just because the URL doesn't say so.
 
+## Sign-in
+
+On the live site, people sign in once, on broken-archive.com. Its gateway tells this app who they
+are in a signed header, and `server/archiveAuth.js` signs them in here (linked by the `ArchiveLink`
+table). A new player only picks a name. Someone with an older account here enters its password
+once to connect it. `/login` and `/register` still work without the gateway, such as in local dev.
+
+## New database tables
+
+The live build never runs `prisma db push`. Add new tables to `server/ensureTables.js` as well as
+`schema.prisma`, or they won't exist on the live site.
+
 ## Where does a new game go?
 
 - **Another plane-card-style mini-game, built in this app** → a page under

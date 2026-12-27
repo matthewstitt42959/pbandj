@@ -12,6 +12,8 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
+import { archiveAuthRoutes } from './archiveAuth.js';
+import { ensureTables } from './ensureTables.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { sendDmPostNotification, sendMembershipConfirmation, sendPasswordResetEmail, isEmailEnabled } from './email.js';
@@ -95,6 +97,8 @@ function safeUser(user) {
   const { password, ...rest } = user;
   return rest;
 }
+
+app.use('/api/auth/archive', archiveAuthRoutes(prisma, { secret: process.env.SESSION_SECRET, signToken, safeUser, bearerUserId: getRequestUserId }));
 
 app.post('/api/auth/register', async (req, res) => {
   const { email, password, username, displayName } = req.body;
@@ -1819,6 +1823,7 @@ if (isProduction) {
 }
 
 const server = app.listen(PORT, () => {
+  ensureTables(prisma);
   seedRules();
   try {
     const provider = getProvider();

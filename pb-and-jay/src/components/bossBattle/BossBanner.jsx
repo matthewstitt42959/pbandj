@@ -4,7 +4,7 @@ import { ART, Boss, Hero } from './art';
 import './BossBattle.css';
 
 /** Home page banner. `character` (optional) is the one drawn facing the Conductor. */
-export default function BossBanner({ signedIn, character }) {
+export default function BossBanner({ signedIn, character, hasArchive }) {
   const hero = character ?? { class: 'fighter' };
   return (
     <section className="bb-banner" aria-labelledby="boss-banner-title">
@@ -23,7 +23,7 @@ export default function BossBanner({ signedIn, character }) {
               <Link to="/boss" state={{ open: 'forge' }} className="bb-button">Make a boss</Link>
             </>
           ) : (
-            <Link to="/register" className="bb-button bb-button--go">Create an account to fight</Link>
+            <Link to="/register" className="bb-button bb-button--go">{hasArchive ? 'Start playing' : 'Create an account to fight'}</Link>
           )}
         </div>
       </div>

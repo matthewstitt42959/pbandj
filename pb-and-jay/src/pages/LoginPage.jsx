@@ -27,12 +27,10 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [debugInfo, setDebugInfo] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setDebugInfo('');
 
     // Read directly from the DOM — handles mobile autofill which bypasses onChange
     const emailVal = (e.target.email?.value ?? '').trim().toLowerCase();
@@ -48,8 +46,6 @@ const LoginPage = () => {
       navigate(hasCharacter ? '/dashboard' : '/character/create', { replace: true });
     } catch (err) {
       setError(friendlyError(err.message));
-      // Temporary debug line — shows the raw error so we can diagnose
-      setDebugInfo(`[debug] ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -105,10 +101,6 @@ const LoginPage = () => {
               <span className="auth-error-icon">!</span>
               <span>{error}</span>
             </div>
-          )}
-
-          {debugInfo && (
-            <p className="auth-debug">{debugInfo}</p>
           )}
 
           <button

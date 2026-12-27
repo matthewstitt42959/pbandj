@@ -53,6 +53,15 @@ model User {
   joinRequests      CampaignJoinRequest[]
   subscriptions     Subscriber[]
   bosses            Boss[]
+  archiveLink       ArchiveLink?
+}
+
+// Which broken-archive.com account signs in as this user (see server/archiveAuth.js).
+model ArchiveLink {
+  archiveId String   @id
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 }
 
 model Subscriber {

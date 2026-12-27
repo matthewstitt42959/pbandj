@@ -1,6 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { GameProvider } from './context/GameContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import PrivateRoute from './components/PrivateRoute';
 import AerialWarPage from './pages/AerialWarPage';
@@ -12,6 +12,7 @@ import NotFound from './pages/NotFound';
 import LoginPage from './pages/LoginPage';
 import AuthCallback from './pages/AuthCallback';
 import RegisterPage from './pages/RegisterPage';
+import ArchiveWelcome from './pages/ArchiveWelcome';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import CharacterCreate from './pages/CharacterCreate';
@@ -32,6 +33,8 @@ import BossBattlePage from './pages/BossBattlePage';
 const ARCADE_WIDE_PATHS = ['/login', '/register', '/forgot-password', '/auth/reset', '/auth/callback'];
 function AppShell() {
   const location = useLocation();
+  const { user, archive } = useAuth();
+  const needsName = !user && archive?.email; // signed in to Broken Archive, new here
   const hideChrome =
     location.pathname.startsWith('/games/') ||
     ARCADE_WIDE_PATHS.includes(location.pathname);
@@ -48,8 +51,8 @@ function AppShell() {
       <Route path="/" element={<HomePage />} />
       <Route path="/pbj" element={<HomePage />} />
       <Route path="/rules" element={<RulesPage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/login" element={needsName ? <ArchiveWelcome /> : <LoginPage />} />
+      <Route path="/register" element={needsName ? <ArchiveWelcome /> : <RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/auth/reset" element={<ResetPasswordPage />} />
       <Route path="/auth/callback" element={<AuthCallback />} />

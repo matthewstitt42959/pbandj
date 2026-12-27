@@ -6,7 +6,7 @@ import BossBanner from '../components/bossBattle/BossBanner';
 
 const HomePage = () => {
   const { campaign } = useGame();
-  const { user, authFetch } = useAuth();
+  const { user, archive, authFetch } = useAuth();
   const [characters, setCharacters] = useState(user?.characters ?? []);
   const [unretiring, setUnretiring] = useState(null);
 
@@ -37,12 +37,13 @@ const HomePage = () => {
           </p>
           <p className="homepage__universe">Set in the Teraphobia universe &mdash; a Broken Archive world</p>
           <div className="homepage__hero-actions">
-            <Link to="/login" className="btn btn--primary">Sign In</Link>
-            <Link to="/register" className="btn btn--ghost">Create Account</Link>
+            {archive
+              ? <Link to="/login" className="btn btn--primary">Start playing</Link>
+              : <><Link to="/login" className="btn btn--primary">Sign In</Link><Link to="/register" className="btn btn--ghost">Create Account</Link></>}
           </div>
         </header>
 
-        <BossBanner signedIn={false} />
+        <BossBanner signedIn={false} hasArchive={Boolean(archive)} />
 
         <div className="homepage__grid homepage__grid--3col">
           <section className="homepage__card">
