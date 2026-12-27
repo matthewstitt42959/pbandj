@@ -241,10 +241,10 @@ const CampaignBuilderPage = () => {
               onChange={e => set('isAiGame', e.target.checked)}
               disabled={!canEdit}
             />
-            AI DM Game
+            Solo game with an AI DM
           </label>
           <p className="cb-field-hint" style={{ margin: 0 }}>
-            Mark this as an AI-run game. Players who join will see the AI DM badge. The game board auto-enables AI mode.
+            The AI runs the world and your companions. Only you can see and play it.
             {' '}The AI runs on paid API credits — if you enjoy it, <a href={KOFI_URL} target="_blank" rel="noreferrer">tips on Ko-fi</a> help keep it running.
           </p>
         </div>

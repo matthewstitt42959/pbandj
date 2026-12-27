@@ -55,8 +55,8 @@ const HomePage = () => {
             <p>The DM sets the world, writes the opening scene, and invites the party. You just show up ready to play.</p>
           </section>
           <section className="homepage__card">
-            <h2>AI DM or Manual</h2>
-            <p>Post your action. When the party is ready, the AI narrates what happens — or the DM writes it themselves.</p>
+            <h2>Play Solo with an AI DM</h2>
+            <p>Post your action and the AI plays your companions, the world, and whatever is hunting you.</p>
           </section>
         </div>
       </div>
@@ -140,7 +140,7 @@ const HomePage = () => {
             <li>Build your character — race, class, and backstory</li>
             <li>Your DM creates a campaign and sets the opening scene</li>
             <li>Post your action in the encounter log each round</li>
-            <li>When the party is ready, click <strong>Get DM Response</strong> for AI narration — or the DM writes it themselves</li>
+            <li>In a solo game, tap <strong>Get DM Response</strong> for what happens next. With friends, your DM writes it</li>
           </ol>
         </section>
       </div>

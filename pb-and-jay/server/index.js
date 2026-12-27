@@ -14,6 +14,7 @@ import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
 import { fightForDM, fightRoutes, partyFor, restParty } from './fights.js';
 import { parseScene, sceneRules } from './scene.js';
+import { soloGuard, soloRefusal } from './solo.js';
 import { archiveAuthRoutes } from './archiveAuth.js';
 import { ensureTables } from './ensureTables.js';
 import bcrypt from 'bcryptjs';
@@ -68,6 +69,7 @@ if (!isProduction) {
   app.use(cors());
 }
 app.use(express.json({ limit: '1mb' }));
+app.use('/api/campaigns/:id', soloGuard(prisma));
 
 function buildUserPrompt(posts) {
   const recent = (posts ?? []).slice(-8);
@@ -567,6 +569,8 @@ app.post('/api/characters/:id/assign', requireAuth, async (req, res) => {
       where: { id: req.params.id, userId: req.authUser.id },
     });
     if (!existing) return res.status(404).json({ error: 'Character not found' });
+    const refusal = await soloRefusal(prisma, campaignId, existing, req.authUser);
+    if (refusal) return res.status(403).json({ error: refusal });
     const updated = await prisma.character.update({
       where: { id: req.params.id },
       data: { campaignId: campaignId ?? 'singleton' },
@@ -653,7 +657,8 @@ app.get('/api/campaigns/browse', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
     const campaigns = await prisma.campaign.findMany({
-      where: { isActive: true, status: 'APPROVED' },
+      // Solo games are listed only for the person playing them
+      where: { isActive: true, status: 'APPROVED', OR: [{ isAiGame: false }, { createdById: userId }, { dmId: userId }, { characters: { some: { userId, isRetired: false } } }] },
       select: {
         id: true, name: true, setting: true, isAiGame: true, isActive: true,
         dm: { select: { displayName: true, username: true } },
@@ -695,9 +700,9 @@ app.get('/api/campaigns/active', async (req, res) => {
       });
       if (dmCampaign) return res.json(dmCampaign);
     }
-    // Fallback: first active campaign
+    // Fallback: first active campaign that isn't someone's solo game
     const campaign = await prisma.campaign.findFirst({
-      where: { isActive: true },
+      where: { isActive: true, isAiGame: false },
       select: CAMPAIGN_SELECT,
     });
     res.json(campaign ?? null);
@@ -1238,6 +1243,8 @@ app.post('/api/dm/characters/:id/assign', requireAuth, async (req, res) => {
   try {
     const character = await prisma.character.findUnique({ where: { id: req.params.id } });
     if (!character) return res.status(404).json({ error: 'Character not found' });
+    const refusal = await soloRefusal(prisma, campaignId, character, req.authUser);
+    if (refusal) return res.status(403).json({ error: refusal });
     const updated = await prisma.character.update({
       where: { id: req.params.id },
       data: { campaignId },

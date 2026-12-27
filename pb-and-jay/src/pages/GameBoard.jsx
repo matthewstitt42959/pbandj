@@ -12,8 +12,8 @@ import SiteOpediaPanel from '../components/SiteOpediaPanel';
 import { checkAIStatus } from '../services/aiDM';
 import AiUnlockModal from '../components/AiUnlockModal';
 import { KOFI_URL } from '../lib/support';
-import DmAssist from '../components/DmAssist';
 import { useAuth } from '../context/AuthContext';
+import DmAssist from '../components/DmAssist';
 import { useFight } from '../components/fight/useFight';
 import FightScene from '../components/fight/FightScene';
 import FightStart from '../components/fight/FightStart';
@@ -32,8 +32,6 @@ const TABS = [
   { id: 'world', label: 'World' },
 ];
 
-// DM combat tracking: HP is visible to everyone, but only a DM can push a change —
-// players still edit their own HP from their Character Sheet as before.
 /** The scene, cut to two lines on phones so the story below it stays in view. */
 function SceneIntro({ text }) {
   const [open, setOpen] = useState(false);
@@ -50,6 +48,8 @@ function SceneIntro({ text }) {
   );
 }
 
+// DM combat tracking: HP is visible to everyone, but only a DM can push a change —
+// players still edit their own HP from their Character Sheet as before.
 function PartyMemberHp({ char, isDm, onApplyDelta }) {
   const [delta, setDelta] = useState('');
   const [applying, setApplying] = useState(false);
@@ -101,13 +101,11 @@ const GameBoard = () => {
     worldFacts,
     activeCharacter,
     activeCharacterIndex,
-    playMode,
     isLoadingDM,
     loadingPlayerIndex,
     dmError,
     roundPosters,
     setActiveCharacter,
-    setPlayMode,
     toggleCharacterAI,
     submitCharacterPost,
     submitDMPost,
@@ -123,7 +121,8 @@ const GameBoard = () => {
 
   const { user, authFetch } = useAuth();
   const isDm = user?.role === 'DM' || user?.role === 'SUPER_DM';
-  const isAiCampaign = campaign?.isAiGame ?? false;
+  const isAiCampaign = campaign?.isAiGame ?? false; // a solo game: the AI is its only DM
+  const narrates = isDm && !isAiCampaign;
   const isAssigned = isDm || (
     Array.isArray(user?.characters) &&
     user.characters.some(c => !c.isRetired && c.campaignId === campaign?.id)
@@ -175,15 +174,16 @@ const GameBoard = () => {
 
   useEffect(() => {
     if (postAsManual) return;
-    if (isDm && !myCharacter) setPostAs('dm');
+    if (narrates && !myCharacter) setPostAs('dm');
     else if (myCharacter) setPostAs('character');
-  }, [myCharacter?.dbId, isDm]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [myCharacter?.dbId, narrates]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const asDm = narrates && postAs === 'dm';
 
   const handleSetPostAs = (mode) => {
     setPostAsManual(true);
     setPostAs(mode);
   };
-  const [aiAvailable, setAiAvailable] = useState(false);
   const [aiLocked, setAiLocked] = useState(false);
   const [aiAuthenticated, setAiAuthenticated] = useState(false);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
@@ -207,7 +207,6 @@ const GameBoard = () => {
 
   const refreshAiStatus = () => {
     checkAIStatus().then((status) => {
-      setAiAvailable(!!status.hasApiKey);
       setAiLocked(!!status.aiLocked);
       setAiAuthenticated(!status.aiLocked || !!status.authenticated);
     });
@@ -256,7 +255,7 @@ const GameBoard = () => {
   };
 
   const handlePost = (content) => {
-    if (postAs === 'dm') {
+    if (asDm) {
       submitDMPost(content);
     } else {
       submitCharacterPost(content);
@@ -272,45 +271,16 @@ const GameBoard = () => {
           <SceneIntro text={campaign.currentScene} />
         </div>
         <div className="gameboard-header__controls">
-          {isAiCampaign && isDm && (
-            <div className="mode-toggle">
-              <span className="mode-toggle__label">Mode</span>
-              <button
-                type="button"
-                className={`mode-toggle__btn ${playMode === 'manual' ? 'active' : ''}`}
-                onClick={() => setPlayMode('manual')}
-              >
-                Pause AI
-              </button>
-              <button
-                type="button"
-                className={`mode-toggle__btn ${playMode === 'ai' ? 'active' : ''}`}
-                onClick={() => {
-                  if (aiLocked && !aiAuthenticated) {
-                    setShowUnlockModal(true);
-                  } else {
-                    setPlayMode('ai');
-                  }
-                }}
-                disabled={!aiAvailable}
-                title={
-                  !aiAvailable ? 'Add an API key in Setup to enable'
-                  : aiLocked && !aiAuthenticated ? 'Access code required — click to unlock'
-                  : 'AI assists with narration and companions'
-                }
-              >
-                {aiLocked && !aiAuthenticated ? '🔒 AI Active' : 'AI Active'}
-              </button>
-              <a
-                className="mode-toggle__tip"
-                href={KOFI_URL}
-                target="_blank"
-                rel="noreferrer"
-                title="The AI runs on paid API credits — tips keep it going"
-              >
-                ☕ Tip
-              </a>
-            </div>
+          {isAiCampaign && (
+            <a
+              className="mode-toggle__tip"
+              href={KOFI_URL}
+              target="_blank"
+              rel="noreferrer"
+              title="The AI runs on paid API credits — tips keep it going"
+            >
+              ☕ Tip
+            </a>
           )}
           <button className="btn btn--ghost" onClick={resetCampaign} title="Reset campaign">
             New Campaign
@@ -318,14 +288,9 @@ const GameBoard = () => {
         </div>
       </header>
 
-      {isAiCampaign && playMode === 'manual' && (
-        <p className="gameboard-banner gameboard-banner--manual">
-          AI paused — DM is narrating this round directly.
-        </p>
-      )}
-      {isAiCampaign && playMode === 'ai' && posts.length === 0 && (
+      {isAiCampaign && posts.length === 0 && (
         <p className="gameboard-banner gameboard-banner--ai">
-          AI-assisted — post your action, then click <strong>Get DM Response</strong> when the party is ready.
+          Post your action, then tap <strong>Get DM Response</strong>. The AI plays the world and your companions.
         </p>
       )}
 
@@ -419,7 +384,7 @@ const GameBoard = () => {
             : <div className="fight-bar"><button type="button" className="btn btn--ghost" onClick={() => setFightOpen(true)}>⚔ Start a fight</button></div>
           )}
 
-          {isDm && myCharacter && !myTurn && (
+          {narrates && myCharacter && !myTurn && (
             <div className="post-as-toggle">
               <button
                 type="button"
@@ -440,16 +405,14 @@ const GameBoard = () => {
 
           {/* DM tools render above the composer dock (not after it) so they scroll normally
               in the page flow instead of being covered by the sticky composer on mobile. */}
-          {isDm && postAs === 'dm' && !myTurn && (
+          {asDm && !myTurn && (
             <>
-              {isAiCampaign && playMode === 'ai' && (
-                <DmAssist
-                  campaign={campaign}
-                  posts={posts}
-                  characters={characters}
-                  onInsert={(text) => setAssistInsert({ text, ts: Date.now() })}
-                />
-              )}
+              <DmAssist
+                campaign={campaign}
+                posts={posts}
+                characters={characters}
+                onInsert={(text) => setAssistInsert({ text, ts: Date.now() })}
+              />
 
               {/* Scene starters */}
               <div className="dm-scene-starters">
@@ -541,26 +504,25 @@ const GameBoard = () => {
               ? <YourTurn key={fight.fight.id} {...fight} target={aim} onAim={setAim} />
               : <Waiting {...fight} />
             )}
-            {(myCharacter || isDm) && !myTurn && (
+            {isAiCampaign && !myCharacter && !fighting && (
+              <p className="solo-empty">None of your characters is in this campaign. <Link to={`/campaigns/${campaign.id}/manage`}>Add one to play</Link>.</p>
+            )}
+            {(myCharacter || narrates) && !myTurn && (
               <PostComposer
-                authorName={postAs === 'dm' ? 'DM' : myCharacter?.name}
-                appendText={postAs === 'character'
-                  ? diceInsert
-                  : postAs === 'dm'
-                    ? (!diceInsert ? assistInsert : !assistInsert ? diceInsert : diceInsert.ts > assistInsert.ts ? diceInsert : assistInsert)
-                    : null}
+                authorName={asDm ? 'DM' : myCharacter?.name}
+                appendText={!asDm || !assistInsert || diceInsert?.ts > assistInsert.ts ? diceInsert : assistInsert}
                 onSubmit={handlePost}
                 disabled={isLoadingDM}
-                submitLabel={postAs === 'dm' ? 'Post DM Narration' : 'Post Action'}
+                submitLabel={asDm ? 'Post DM Narration' : 'Post Action'}
                 placeholder={
-                  postAs === 'dm'
+                  asDm
                     ? 'Write what happens next — scene description, NPC dialogue, consequences...'
                     : 'Describe your action... (tip: type /roll 1d20+3 for dice rolls)'
                 }
               />
             )}
 
-            {isAiCampaign && playMode === 'ai' && !fighting && (
+            {isAiCampaign && myCharacter && !fighting && (
               <div className="dm-response-row">
                 <button
                   className="btn btn--primary"
@@ -618,7 +580,6 @@ const GameBoard = () => {
         onUnlocked={() => {
           setShowUnlockModal(false);
           setAiAuthenticated(true);
-          setPlayMode('ai');
         }}
         onClose={() => setShowUnlockModal(false)}
       />

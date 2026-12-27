@@ -1210,3 +1210,10 @@
 .mode-toggle__tip:hover {
   text-decoration: underline;
 }
+
+.solo-empty {
+  margin: 0;
+  padding: 0.75rem 0;
+  font-size: 0.95rem;
+  color: #c9cde0;
+}
