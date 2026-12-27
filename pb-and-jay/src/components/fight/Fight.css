@@ -42,6 +42,8 @@
 .fight-turn__who { font-size: 0.88rem; color: #b6bbd0; }
 .fight-turn__who strong { color: #ffc857; }
 .fight-turn__about { font-size: 0.8rem; color: #b6bbd0; }
+.fight-turn__about b { color: #ffc857; }
+.fight-turn__hint { font-size: 0.8rem; color: #9aa0b8; }
 .fight-turn__row { display: flex; gap: 0.5rem; }
 .fight-turn__row > label:not(.fight-check) { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: #b6bbd0; }
 .fight-turn__bonus { flex-direction: column; }

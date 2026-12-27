@@ -23,7 +23,7 @@ export const LAND_MONSTERS = {
   goblin: { name: 'Goblin', plural: 'Goblins', cr: '1/4', ac: 15, hp: 7, mods: m(-1, 2, 0, 0, -1, -1), body: ['coat', 'green', 'demon'], most: 8, prose: human,
     attacks: [{ name: 'Scimitar', hit: 4, dice: '1d6+2', type: 'slashing' }], look: 'Hard to hit, easy to kill.', intro: 'A giggle, off to the left. Another, behind you.' },
   skeleton: { name: 'Skeleton', plural: 'Skeletons', cr: '1/4', ac: 13, hp: 13, mods: m(0, 2, 2, -2, -1, -3), body: ['armour', 'black', 'skull'], most: 8, immune: ['poison'], vulnerable: ['bludgeoning'], prose: dead,
-    attacks: [{ name: 'Shortsword', hit: 4, dice: '1d6+2', type: 'piercing' }], look: 'Clubs and hammers do double damage to it.', intro: 'The bones sit up. They remember how to hold a sword.' },
+    attacks: [{ name: 'Shortsword', hit: 4, dice: '1d6+2', type: 'piercing' }], look: 'Blunt weapons (clubs, hammers, slings) do double damage to it.', intro: 'The bones sit up. They remember how to hold a sword.' },
   zombie: { name: 'Zombie', plural: 'Zombies', cr: '1/4', ac: 8, hp: 22, mods: m(1, -2, 3, -4, -2, -3), saves: { wis: 0 }, body: ['coat', 'green', 'hood'], most: 8, immune: ['poison'], fortitude: true, prose: dead,
     attacks: [{ name: 'Slam', hit: 3, dice: '1d6+1', type: 'bludgeoning' }], look: 'Slow and easy to hit. Often refuses to stay down.', intro: 'It is still wearing a name tag. It does not look up until it smells you.' },
   wolf: { name: 'Wolf', plural: 'Wolves', cr: '1/4', ac: 13, hp: 11, mods: m(1, 2, 1, -4, 1, -2), art: 'wolf', most: 8, packTactics: true, prose: beast,

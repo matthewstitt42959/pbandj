@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import express from 'express';
-import { AWAY_AFTER, fightForDM, fightRoutes, partyFor, postsFrom, restParty } from './fights';
+import { AWAY_AFTER, fightForDM, fightRoutes, healParty, partyFor, postsFrom, restParty } from './fights';
 
 const scores = { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 10 };
 const hero = (id, userId, extra) => ({ id, userId, name: id, class: 'fighter', species: 'Human', level: 3, hp: 5, maxHp: 90, ac: 16, abilityScores: scores, feats: [], inventory: [], spells: [], skills: {}, campaignId: 'c1', isAiCharacter: false, ...extra });
@@ -15,7 +15,7 @@ beforeEach(async () => {
   posts = [];
   prisma = {
     campaign: { findUnique: async ({ where }) => (where.id === campaign.id ? { ...campaign, characters } : null) },
-    character: { updateMany: async ({ where, data }) => { characters.filter(c => matches(c, where)).forEach(c => Object.assign(c, data)); } },
+    character: { updateMany: async ({ where, data }) => { const hit = characters.filter(c => matches(c, where)); hit.forEach(c => Object.assign(c, data)); return { count: hit.length }; } },
     wikiEntry: { findMany: async () => [{ content: 'not json' }] },
     campaignPost: { createMany: async ({ data }) => { posts.push(...data); } },
     fight: {
@@ -122,6 +122,19 @@ describe('campaign fight routes', () => {
     expect(await partyFor(prisma, 'c1', { id: 'stranger', role: 'PLAYER' })).toEqual([]);
     await restParty(prisma, await partyFor(prisma, 'c1', { id: 'ann', role: 'PLAYER' }));
     expect(characters.map(c => c.hp)).toEqual([90, 90, 0]);
+  });
+
+  it('makes healing in the story real, and never takes HP away', async () => {
+    characters = [hero('Redd Church', 'ann', { hp: 1, maxHp: 8 }), hero('Elara Moon', 'ann', { hp: 0, maxHp: 6 }), hero('Cas', 'ann', { hp: 9, maxHp: 9 })];
+    const hp = () => characters.map(c => c.hp);
+    expect(await healParty(prisma, characters, { who: 'everyone', full: false })).toEqual([{ name: 'Redd Church', hp: 5, maxHp: 8 }]);
+    expect(hp()).toEqual([5, 0, 9]); // "everyone" does not raise the dead
+    expect(await healParty(prisma, characters, { who: 'Elara', full: true })).toEqual([{ name: 'Elara Moon', hp: 6, maxHp: 6 }]);
+    expect(await healParty(prisma, characters, { who: 'the innkeeper', full: true })).toEqual([]);
+    const before = characters.map(c => ({ ...c }));
+    characters[0].hp = 2; // a fight changed it while the DM was typing
+    expect(await healParty(prisma, before, { who: 'Redd Church', full: true })).toEqual([]);
+    expect(hp()).toEqual([2, 6, 9]);
   });
 
   it('joins what the monsters do into one post', () => {

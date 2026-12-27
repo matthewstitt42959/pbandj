@@ -10,16 +10,17 @@ export function Foe({ def }) {
   return <span className="foe foe--body"><img src={ART[`body-${body}-${colour}-low`]} alt="" /><img src={ART[`head-${head}`]} alt="" /></span>;
 }
 
-function status(u) {
+function status(u, over) {
   if (u.dead) return 'dead';
+  if (over && u.kind === 'hero' && u.hp <= 0) return 'out cold, alive';
   if (u.hp <= 0) return u.kind === 'monster' ? 'dead' : u.stable ? 'down, stable' : `dying ${'✓'.repeat(u.saved)}${'✗'.repeat(u.failed)}`;
   return [u.heldBy && 'held', u.inked > 0 && 'in ink', u.dodging && 'defending', u.raging && 'raging', u.hidden && 'hidden', u.temp > 0 && `+${u.temp} ward`].filter(Boolean).join(', ');
 }
 
 const barColour = share => (share > 0.5 ? '#6fcf7c' : share > 0.25 ? '#f0b73e' : '#e2513a');
 
-function Card({ unit, turn }) {
-  const note = status(unit);
+function Card({ unit, turn, over }) {
+  const note = status(unit, over);
   const share = unit.hp / unit.maxHp;
   return (
     <li className={`fight-card${turn ? ' fight-card--turn' : ''}${unit.hp <= 0 ? ' fight-card--out' : ''}`}>
@@ -91,7 +92,7 @@ export default function FightScene({ fight, target, onAim, onStop }) {
       </div>
       <div className="fight-cards">
         <ul aria-label="Monsters">{foes.map(m => <Card key={m.id} unit={m} />)}</ul>
-        <ul aria-label="Party">{heroes.map(h => <Card key={h.id} unit={h} turn={now?.id === h.id} />)}</ul>
+        <ul aria-label="Party">{heroes.map(h => <Card key={h.id} unit={h} turn={now?.id === h.id} over={state.status !== 'active'} />)}</ul>
       </div>
     </div>
   );

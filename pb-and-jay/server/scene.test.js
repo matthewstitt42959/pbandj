@@ -2,9 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { MONSTERS, PLACES, fitting } from '../src/data/monsters';
 import { buildDMPrompt } from './dmPrompt';
-import { findMonster, parseScene, sceneRules } from './scene';
+import { beatable, findMonster, parseScene, sceneRules, tooHurt } from './scene';
 
-const party = (n, level) => Array.from({ length: n }, () => ({ level }));
+const party = (n, level) => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, level, hp: 9, maxHp: 9 }));
 
 describe('what the Dungeon Master wants to happen next', () => {
   it('starts a fight and keeps the line out of the story', () => {
@@ -44,6 +44,33 @@ describe('what the Dungeon Master wants to happen next', () => {
     expect(fitting(party(4, 1))).not.toContain('youngRedDragon');
     expect(fitting(party(4, 10))).toContain('youngRedDragon');
     for (let level = 1; level <= 20; level++) for (const n of [1, 4]) expect(fitting(party(n, level)).length).toBeGreaterThan(2);
+  });
+
+  it('hears about healing, and nobody else may announce it', () => {
+    expect(parseScene('It answers.\n✨ Healed: Redd 8/8 HP\n[SCENE: heal | Redd | full]')).toEqual({ narrative: 'It answers.', fight: null, rest: false, heal: { who: 'Redd', full: true } });
+    expect(parseScene('x\n[SCENE: heal | everyone | some]').heal).toEqual({ who: 'everyone', full: false });
+    expect(parseScene('x\n[SCENE: heal]').heal).toBeUndefined();
+  });
+
+  it('starts no fight with people who can barely stand', () => {
+    const at = (...hps) => hps.map((hp, i) => ({ name: `P${i}`, level: 1, hp, maxHp: 9 }));
+    expect(tooHurt(at(1, 1, 1, 1))).toBe(true);
+    expect(tooHurt(at(0, 0))).toBe(true);
+    expect(tooHurt(at(9, 0, 5))).toBe(false);
+    expect(sceneRules(at(1, 1))).not.toMatch(/SCENE: fight/);
+    expect(sceneRules(at(1, 1))).toMatch(/too badly hurt/);
+    expect(sceneRules(at(9, 0))).toMatch(/P1 0\/9 \(dead\)/);
+  });
+
+  it('swaps a monster they would lose to for one they can beat, and keeps its name', () => {
+    const scores = { str: 14, dex: 14, con: 12, int: 12, wis: 12, cha: 12 };
+    const heroes = ['fighter', 'cleric', 'wizard'].map(cls => ({ id: cls, name: cls, class: cls, level: 1, hp: 9, maxHp: 9, ac: 13, abilityScores: scores, spells: [] }));
+    const able = beatable(heroes, []);
+    expect(able).not.toContain('owlbear');
+    expect(able).toContain('wolf');
+    const { fight } = parseScene('[SCENE: fight | Owlbear | | forest]', heroes, able);
+    expect(able).toContain(fight.monster);
+    expect(fight.label).toBe('Owlbear');
   });
 
   it('puts the rules in the prompt, and only for people in the campaign', () => {

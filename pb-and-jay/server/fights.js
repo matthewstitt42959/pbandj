@@ -27,7 +27,7 @@ export function postsFrom(state, authorId) {
 }
 
 /** The Wiki keeps each spell as JSON. */
-const readSpells = entries => entries.flatMap(e => { try { return [JSON.parse(e.content)]; } catch { return []; } });
+export const readSpells = entries => entries.flatMap(e => { try { return [JSON.parse(e.content)]; } catch { return []; } });
 
 /** What the AI Dungeon Master is told about a fight from the last two days, or null. */
 export async function fightForDM(prisma, campaignId) {
@@ -44,9 +44,28 @@ export async function partyFor(prisma, campaignId, user) {
   return allowed ? campaign.characters : [];
 }
 
+/** Raises HP to what `to` says and returns who changed. Nobody ever loses HP here. */
+async function raise(prisma, party, to) {
+  const changed = [];
+  for (const c of party) {
+    const hp = Math.min(c.maxHp, to(c));
+    if (!(hp > c.hp)) continue;
+    // Only if their HP is still what we saw, so a fight that just ended is never overwritten.
+    const { count } = await prisma.character.updateMany({ where: { id: c.id, hp: c.hp }, data: { hp } });
+    if (count) changed.push({ name: c.name, hp, maxHp: c.maxHp });
+  }
+  return changed;
+}
+
 /** A night's sleep: everyone back to full HP, except the dead, who are at 0. */
-export async function restParty(prisma, party) {
-  for (const c of party) await prisma.character.updateMany({ where: { id: c.id, hp: { gt: 0 } }, data: { hp: c.maxHp } });
+export const restParty = (prisma, party) => raise(prisma, party, c => (c.hp > 0 ? c.maxHp : 0));
+
+/** Healing in the story. "Everyone" means the living; the dead only come back if they are named. */
+export function healParty(prisma, party, { who, full }) {
+  const said = ` ${who.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const all = /\b(everyone|everybody|all|party)\b/.test(said);
+  const named = c => { const words = c.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return said.includes(` ${words} `) || (party.filter(o => o.name.split(/\s+/)[0] === c.name.split(/\s+/)[0]).length === 1 && said.includes(` ${words.split(' ')[0]} `)); };
+  return raise(prisma, party, c => ((all && c.hp > 0) || named(c) ? (full ? c.maxHp : c.hp + Math.ceil(c.maxHp / 2)) : 0));
 }
 
 /** Mounted at /api/campaigns/:id/fight behind requireAuth. */
@@ -93,7 +112,7 @@ export function fightRoutes(prisma) {
   router.post('/', route(async (req, res, campaign, may) => {
     if (!may.start) return res.status(403).json({ error: 'Only the DM can start a fight in this campaign.' });
     const { monster, count: asked, rested = true, place, told } = req.body ?? {};
-    const fair = asked === undefined; // the story started it, so make it a close one
+    const fair = asked === undefined; // the story started it, so make it tense but winnable
     if (typeof monster !== 'string' || !Object.hasOwn(MONSTERS, monster) || (!fair && (!Number.isInteger(asked) || asked < 1 || asked > MONSTERS[monster].most))) return res.status(400).json({ error: 'Pick a monster from the list.' });
     if (!campaign.characters.length) return res.status(400).json({ error: 'Nobody is in this campaign to fight.' });
     if (campaign.characters.length > MAX_PARTY) return res.status(400).json({ error: `A fight fits ${MAX_PARTY} characters.` });

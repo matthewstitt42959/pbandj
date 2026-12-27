@@ -27,7 +27,7 @@ function AiActionsAccordion({ aiActions }) {
 
 function PostText({ content }) {
   return content.split('\n').map((line, i) => (
-    <p key={i} className={line.startsWith('🎲 ') ? 'log-roll' : undefined}>{line}</p>
+    <p key={i} className={/^(🎲|✨) /u.test(line) ? 'log-roll' : undefined}>{line}</p>
   ));
 }
 

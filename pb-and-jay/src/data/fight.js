@@ -511,7 +511,7 @@ export function autoTurn(s) {
   if (patient) return { ...turn, action: { type: 'help', target: patient.id } };
 
   const chance = bonusToHit => Math.min(0.95, Math.max(0.05, (21 + bonusToHit - def.ac) / 20)) ** (h.heldBy || foe.inked ? 2 : 1);
-  const cut = (type, weapon) => (def.immune?.includes(type) ? 0 : def.resist?.includes(type) || (weapon && def.resistWeapons?.includes(type)) ? 0.5 : 1);
+  const cut = (type, weapon) => (def.immune?.includes(type) ? 0 : def.resist?.includes(type) || (weapon && def.resistWeapons?.includes(type)) ? 0.5 : def.vulnerable?.includes(type) ? 2 : 1);
   const worth = a => {
     if (a.type === 'attack') { const w = WEAPONS[a.id]; const mod = weaponMod(h, w); return h.attacks * chance(mod + h.prof) * (averageDice(w.dice) + mod) * cut(w.type, true); }
     if (a.type !== 'spell') return 0;
@@ -536,13 +536,16 @@ export function winChance(setup, fights = 200, rng = Math.random) {
   return won / fights;
 }
 
-/** How many of a monster make the closest fight for this party: about two wins in three. */
+/** How often the party should win a fight the story starts, if they play well. */
+export const STORY_ODDS = 0.8;
+
+/** How many of a monster make a tense fight this party usually wins. */
 export function fairCount(setup, rng = Math.random) {
   let best = { count: 1, off: Infinity };
   for (let count = 1; count <= MONSTERS[setup.monster].most; count++) {
-    const p = winChance({ ...setup, count }, 60, rng);
-    if (Math.abs(p - 0.65) < best.off) best = { count, off: Math.abs(p - 0.65) };
-    if (p < 0.5) break; // more of them only gets worse
+    const p = winChance({ ...setup, count }, 120, rng);
+    if (p < STORY_ODDS - 0.08) break; // more of them only gets worse
+    if (Math.abs(p - STORY_ODDS) <= best.off) best = { count, off: Math.abs(p - STORY_ODDS) };
   }
   return best.count;
 }

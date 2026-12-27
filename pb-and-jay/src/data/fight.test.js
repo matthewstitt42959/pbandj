@@ -173,6 +173,7 @@ describe('campaign fights', () => {
   it('picks a fair number of monsters', () => {
     const n = fairCount({ characters: party(), spellbook: SPELLS, monster: 'wolf' }, seeded(4));
     expect(n).toBeGreaterThan(1);
+    expect(winChance({ characters: party(), spellbook: SPELLS, monster: 'wolf', count: n }, 200, seeded(5))).toBeGreaterThan(0.65); // tense, but usually won
     expect(fairCount({ characters: party(), spellbook: SPELLS, monster: 'tRex' }, seeded(4))).toBe(1);
   });
 
