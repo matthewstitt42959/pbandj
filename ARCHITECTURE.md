@@ -40,7 +40,9 @@ One of the player's own characters against one boss. All rules live in
 `src/components/bossBattle/` only plays back the events it returns. A boss is a data
 object (`CONDUCTOR`): turn patterns, damage shares and the lines that hint at each move.
 `src/data/bossTuning.js` sets boss HP per character by simulating fights, so the best
-simulated play wins about 45% of the time. Fights never write to the saved character;
+simulated play wins about 45% of the time. The block-print art in
+`src/assets/boss-battle/` is drawn by `scripts/build-boss-art.cjs`; replace the
+`conductor-*.webp` files to use other boss artwork. Fights never write to the saved character;
 attempts and discovered notes are kept in `localStorage`.
 
 ## Chrome: who gets the navbar

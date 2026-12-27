@@ -451,7 +451,7 @@ function hurtBoss(s, raw, type, lead, rng, crit = false) {
   const lit = boss.open === 0 && !boss.reeling;
   const dmg = lit ? Math.max(1, Math.floor(raw / 2)) : raw;
   boss.hp = Math.max(0, boss.hp - dmg);
-  say(s, 'hit', `${lead} for ${dmg} ${type}.${lit ? ' The lantern light swallows half of it.' : ''}`, { amount: dmg, crit });
+  say(s, 'hit', `${lead} for ${dmg} ${type}.${lit ? ' The lantern light swallows half of it.' : ''}`, { amount: dmg, crit, type });
   learn(s, lit ? 'resist' : 'open');
   if (boss.hp > 0 && boss.raised && DOUSES.includes(type)) strikeLantern(s, rng);
 }

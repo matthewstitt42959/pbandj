@@ -4,8 +4,7 @@ import {
   act, availableLoadout, createBattle, currentTell, legalActions,
 } from '../../data/bossBattle';
 import { tuneBossHp } from '../../data/bossTuning';
-import PixelSprite from './PixelSprite';
-import { CONDUCTOR_SIZE, HERO_SIZE, conductorSprite, heroSprite } from './sprites';
+import { ART, Boss, Hero, Impact, preloadBoss } from './art';
 import './BossBattle.css';
 
 const EMPTY_RECORD = { attempts: 0, wins: 0, closest: 100, notes: [], loadout: null };
@@ -30,7 +29,7 @@ export default function BossBattle({ characters }) {
         <div className="bb-choices">
           {characters.map(c => (
             <button key={c.id} type="button" className="bb-window bb-pick-hero" onClick={() => setCharacterId(c.id)}>
-              <PixelSprite className="bb-pick-hero__sprite" blocks={heroSprite(c.class?.toLowerCase())} size={HERO_SIZE} label="" />
+              <Hero cls={c.class?.toLowerCase()} weapon={availableLoadout(c).weapons[0]} />
               <strong>{c.name}</strong>
               <span>Level {c.level} {c.class}</span>
               <span>{c.maxHp} HP</span>
@@ -104,8 +103,11 @@ function Equip({ character, record, onStart, onSwap }) {
         const on = picked[key].includes(e.id);
         return (
           <button key={e.id} type="button" className="bb-option" aria-pressed={on} onClick={() => toggle(key, e.id)}>
-            <span className="bb-option__name">{e.name}</span>
-            <span className="bb-option__text">{e.text}</span>
+            {e.art && <img className="bb-option__art" src={e.art} alt="" />}
+            <span>
+              <span className="bb-option__name">{e.name}</span>
+              <span className="bb-option__text">{e.text}</span>
+            </span>
           </button>
         );
       })}
@@ -120,7 +122,7 @@ function Equip({ character, record, onStart, onSwap }) {
         {character.name} can carry two weapons and two items. Tap another one to swap it in. No running. Nothing that happens here changes your saved character.
       </p>
       <div className="bb-equip">
-        {group('weapons', 'Weapons', options.weapons.map(id => ({ id, name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}` })))}
+        {group('weapons', 'Weapons', options.weapons.map(id => ({ id, art: ART[`weapon-${id}`], name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}` })))}
         {group('items', 'Items', options.items.map(id => ({ id, name: ITEMS[id].name, text: ITEMS[id].text })))}
         {group('spells', 'Spells', options.spells.map(s => ({ id: s.name, name: s.name, text: `${s.rays ? `${s.rays} x ` : ''}${s.dice} ${s.type}, ${s.level ? `level ${s.level}` : 'cantrip'}` })))}
       </div>
@@ -160,6 +162,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const [state, setState] = useState(first);
   const [shown, setShown] = useState(0); // how many of state.events have been played
   const [log, setLog] = useState([]);
+  const [held, setHeld] = useState(first.hero.weapons[0]); // the weapon drawn in the hero's hand
   const menuRef = useRef(null);
   const finished = useRef(false);
   const logRef = useRef(null);
@@ -185,6 +188,8 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const playing = shown < state.events.length;
   const event = state.events[Math.max(0, shown - 1)];
   const over = !playing && state.status !== 'player';
+
+  useEffect(preloadBoss, []);
 
   // Play events one at a time, like the old games did.
   useEffect(() => {
@@ -212,6 +217,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const choose = (action) => {
     if (!canAct) return;
     following.current = true;
+    if (action.type === 'attack') setHeld(action.id);
     setState(act(state, action));
     setShown(0);
   };
@@ -244,16 +250,19 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
         <div className="bb-foe__bar"><div style={{ width: `${bossHp / boss.maxHp * 100}%` }} /></div>
       </div>
       <div className={`bb-scene${active?.big ? ' bb-scene--quake' : ''}${dark ? ' bb-scene--dark' : ''}${raised ? ` bb-scene--${raised}` : ''}`} onClick={skip}>
-        <div className="bb-sky" /><div className="bb-rails" />
+        <img className="bb-platform" src={ART.platform} alt="" />
+        <div className="bb-gloom" />
         <div className={`bb-boss${active?.kind === 'hit' ? ' bb-hit' : ''}${active?.kind === 'boss' ? ' bb-lunge' : ''}`}>
-          <PixelSprite blocks={conductorSprite({ raised, dark, phase, down: view?.bossDown })} size={CONDUCTOR_SIZE} label={CONDUCTOR.name} />
+          <Boss raised={raised} dark={dark} phase={phase} down={view?.bossDown} name={CONDUCTOR.name} />
+          {active?.kind === 'hit' && <Impact key={`i${fresh}`} type={active.type} />}
           {active?.kind === 'hit' && <span key={fresh} className={`bb-pop${active.crit ? ' bb-pop--crit' : ''}`}>{active.amount}</span>}
         </div>
         <div className={`bb-hero${active?.kind === 'hurt' ? ' bb-hit' : ''}`}>
-          <PixelSprite blocks={heroSprite(hero.cls, pose)} size={HERO_SIZE} label={hero.name} />
+          <Hero cls={hero.cls} weapon={held} pose={pose} swing={fresh} name={hero.name} />
           {(active?.kind === 'hurt' || active?.kind === 'heal') && <span key={fresh} className={`bb-pop bb-pop--${active.kind}`}>{active.amount}</span>}
         </div>
-        {active?.kind === 'boss' && active.text.startsWith('THE EXPRESS') && <div className="bb-train" />}
+        {active?.kind === 'boss' && active.text.startsWith('THE EXPRESS') && <img className="bb-train" src={ART.express} alt="" />}
+        <img className="bb-weeds" src={ART.weeds} alt="" />
       </div>
 
       <div className="bb-panels">
