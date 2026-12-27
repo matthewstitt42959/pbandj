@@ -79,6 +79,16 @@ export const ITEMS = {
   charm: { name: 'Stitched Charm', passive: true, text: 'Works by itself: rerolls your first failed save.' },
 };
 
+/** Whether a hit with this weapon or spell breaks the boss's raised guard. */
+export function breaksGuard(tool, boss) {
+  if (!tool.ability) return boss.weak.includes(tool.type); // spells
+  if (tool.twoHanded) return false; // too slow
+  return boss.lightBreaks ? Boolean(tool.light) : boss.weak.includes(tool.type);
+}
+
+/** An item as this boss's fight describes it: what the flask holds depends on what it must break. */
+export const itemInfo = (id, boss) => (id === 'flask' && boss.flask ? { ...ITEMS.flask, ...boss.flask } : ITEMS[id]);
+
 const CLASS_KITS = {
   barbarian: { weapons: ['greataxe', 'handaxe', 'spear', 'club'], saves: ['str', 'con'], power: 'rage' },
   fighter: { weapons: ['greatsword', 'longsword', 'longbow', 'mace'], saves: ['str', 'con'], power: 'secondWind' },
@@ -199,6 +209,7 @@ const cantripDice = (spell, level) => {
 // Damage numbers are shares of the hero's max HP, and boss HP is tuned per
 // character (see bossTuning.js), so the fight is equally cruel to a level 1 wizard
 // and a level 12 barbarian. Picking the right gear and reading the tells is the edge.
+// Player-made bosses have the same shape; bossForge.js builds them.
 export const CONDUCTOR = {
   id: 'conductor',
   name: 'The Conductor',
@@ -209,6 +220,16 @@ export const CONDUCTOR = {
     ['punch', 'feint', 'sweep', 'signal', 'express'],
   ],
   damage: { punch: 0.24, sweep: 0.3, express: 0.95, backfire: 0.3 },
+  words: { he: 'he', his: 'his', him: 'him' },
+  scene: 'platform',
+  winRate: 0.45, // how often the best simulated play should beat him
+  weak: ['bludgeoning', 'cold', 'thunder'], // what breaks his guard while he holds it up
+  moves: {
+    punch: { name: 'Ticket Punch', type: 'piercing' },
+    sweep: { name: 'Lantern Sweep', type: 'fire', line: 'LANTERN SWEEP. Fire rolls across the platform.' },
+    express: { name: 'The Express', type: 'force', line: 'THE EXPRESS comes through. Not past you. THROUGH.' },
+    backfire: { name: 'Oil fire', type: 'fire' },
+  },
   tells: {
     punch: 'He clicks his ticket punch, open and shut.',
     sweep: 'He draws the lantern back, low and wide.',
@@ -218,19 +239,31 @@ export const CONDUCTOR = {
     trap: 'He holds the lantern HIGH. The rails are silent.',
     reeling: 'He is groping in the dark for his light.',
   },
+  notes: {
+    resist: 'His lantern light swallows half of every blow.',
+    express: 'Lantern high, rails humming: the Express comes next. Defending improves your odds against it.',
+    douse: 'A crushing blow, cold, thunder or water puts the lantern out, but only while he holds it high.',
+    open: 'With the lantern out, the Express never comes and he takes full damage.',
+    trap: 'Lantern high, rails SILENT: it is a trap. Strike the lantern then and it burns you.',
+  },
+  text: {
+    enter: 'The Conductor steps off the platform.',
+    guarded: 'The lantern light swallows half of it.',
+    flaskEarly: 'Water splashes across his coat. The lantern is tucked underneath, still lit.',
+    signal: 'He lifts the lantern HIGH. Somewhere, the rails begin to hum.',
+    trap: 'He lifts the lantern HIGH. The rails are silent.',
+    broken: 'The lantern goes OUT. The humming stops. He staggers.',
+    backfire: 'The lantern was waiting for it. Burning oil bursts over you!',
+    dazed: 'He fumbles for a match and loses his turn. He is wide open.',
+    mended: 'A match flares. The lantern is lit again.',
+    phase: 'His cap falls. There is nothing under it. "Final call."',
+    win: 'The Conductor folds into his coat. The rails go quiet.',
+    lose: '"Last stop," he says.',
+  },
 };
 
-export const BOSSES = { conductor: CONDUCTOR };
-
-export const NOTES = {
-  resist: 'His lantern light swallows half of every blow.',
-  express: 'Lantern high, rails humming: the Express comes next. Defending improves your odds against it.',
-  douse: 'A crushing blow, cold, thunder or water puts the lantern out, but only while he holds it high.',
-  open: 'With the lantern out, the Express never comes and he takes full damage.',
-  trap: 'Lantern high, rails SILENT: it is a trap. Strike the lantern then and it burns you.',
-};
 const STUDY_ORDER = ['resist', 'express', 'douse', 'open', 'trap'];
-const DOUSES = ['bludgeoning', 'cold', 'thunder'];
+const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Expected damage per turn of this hero's best plain option. Sizes the boss's HP. */
 export function baselineDamage(character) {
@@ -263,8 +296,9 @@ export function createBattle(character, loadout, rng = Math.random, { boss = CON
   const size = share => diceForAverage(share * hero.maxHp);
   const state = {
     status: 'player', round: 1, hero, notes: [], events: [],
+    def: boss, // the boss's fixed description; never changes during a fight
     boss: {
-      id: boss.id, name: boss.name, hp, maxHp: hp, ac: 12 + hero.prof,
+      name: boss.name, hp, maxHp: hp, ac: 12 + hero.prof,
       attack: hero.prof + 3, dc: 11 + hero.prof, saves: 1 + hero.prof,
       dice: Object.fromEntries(Object.entries(boss.damage).map(([k, v]) => [k, size(v)])),
       phase: 0, step: 0, raised: null, reeling: false, open: 0,
@@ -273,9 +307,9 @@ export function createBattle(character, loadout, rng = Math.random, { boss = CON
   };
   const heroInit = d20(0, rng) + hero.mods.dex;
   const bossInit = d20(0, rng) + 2;
-  say(state, 'info', `${boss.name} steps off the platform.`);
+  say(state, 'info', boss.text.enter);
   if (bossInit > heroInit) {
-    say(state, 'info', `Initiative: ${heroInit} against ${bossInit}. He moves first.`);
+    say(state, 'info', `Initiative: ${heroInit} against ${bossInit}. ${capital(boss.words.he)} moves first.`);
     bossTurn(state, rng);
   } else {
     say(state, 'info', `Initiative: ${heroInit} against ${bossInit}. You move first.`);
@@ -289,7 +323,7 @@ function learn(s, id) { if (!s.notes.includes(id)) s.notes.push(id); }
 
 /** The line on screen that hints at his next move. */
 export function currentTell(state) {
-  const boss = BOSSES[state.boss.id];
+  const boss = state.def;
   if (state.boss.reeling) return boss.tells.reeling;
   if (state.boss.raised === 'trap') return boss.tells.trap;
   return boss.tells[boss.phases[state.boss.phase][state.boss.step]];
@@ -313,7 +347,8 @@ const slotIndex = (hero, level) => hero.slots.findIndex((n, i) => n > 0 && i + 1
 // ── Hero turn ───────────────────────────────────────────────────────────────
 export function act(prev, action, rng = Math.random) {
   if (!legalActions(prev).some(a => a.type === action.type && a.id === action.id)) return prev;
-  const s = structuredClone(prev);
+  const { def, ...rest } = prev;
+  const s = { ...structuredClone(rest), def };
   s.events = [];
   const { hero, turn } = s;
 
@@ -328,13 +363,13 @@ export function act(prev, action, rng = Math.random) {
 
   if (action.type === 'attack') attackWith(s, WEAPONS[action.id], rng);
   else if (action.type === 'spell') castSpell(s, hero.spells.find(x => x.name === action.id), rng);
-  else if (action.type === 'defend') { turn.dodging = true; say(s, 'info', 'You set your feet and watch him. Attacks against you have disadvantage; you have advantage on Dexterity saves.'); }
+  else if (action.type === 'defend') { turn.dodging = true; say(s, 'info', `You set your feet and watch ${s.def.words.him}. Attacks against you have disadvantage; you have advantage on Dexterity saves.`); }
   else if (action.type === 'study') study(s, rng);
   else if (action.type === 'item') {
     hero.items = hero.items.filter(i => i !== action.id);
-    say(s, 'info', 'You throw the flask.');
-    if (s.boss.raised) strikeLantern(s, rng);
-    else say(s, 'miss', 'Water splashes across his coat. The lantern is tucked underneath, still lit.');
+    say(s, 'info', `You throw the ${itemInfo(action.id, s.def).name.toLowerCase()}.`);
+    if (s.boss.raised) strikeGuard(s, rng);
+    else say(s, 'miss', s.def.text.flaskEarly);
   }
 
   settle(s);
@@ -345,13 +380,13 @@ export function act(prev, action, rng = Math.random) {
 }
 
 function settle(s) {
-  if (s.boss.hp <= 0) { s.boss.hp = 0; s.status = 'won'; say(s, 'win', `${s.boss.name} folds into his coat. The rails go quiet.`); }
-  else if (s.hero.hp <= 0) { s.hero.hp = 0; s.status = 'lost'; say(s, 'lose', `${s.hero.name} falls. "Last stop," he says.`); }
+  if (s.boss.hp <= 0) { s.boss.hp = 0; s.status = 'won'; say(s, 'win', s.def.text.win); }
+  else if (s.hero.hp <= 0) { s.hero.hp = 0; s.status = 'lost'; say(s, 'lose', `${s.hero.name} falls. ${s.def.text.lose}`); }
   else if (s.boss.phase === 0 && s.boss.hp <= s.boss.maxHp / 2) {
     s.boss.phase = 1;
-    if (!s.boss.raised) s.boss.step = 0;
-    else s.boss.step = BOSSES[s.boss.id].phases[1].indexOf('express');
-    say(s, 'phase', 'His cap falls. There is nothing under it. "Final call."');
+    // A guard already in the air keeps its meaning: a real signal still leads to the big one.
+    s.boss.step = s.boss.raised === 'signal' ? s.def.phases[1].indexOf('express') : 0;
+    say(s, 'phase', s.def.text.phase);
   }
   return s;
 }
@@ -371,14 +406,14 @@ function applyPower(s, rng) {
     case 'secondWind': heal(s, `1d10+${hero.level}`, 'You find a second wind', rng); break;
     case 'layOnHands': heal(s, `1d1+${hero.level * 5 - 1}`, 'You press a hand to the wound', rng); break;
     case 'healingWord': hero.slots[slotIndex(hero, 1)] -= 1; heal(s, `2d4+${Math.max(0, hero.mods[hero.cast])}`, 'You speak the word', rng); break;
-    case 'mark': hero.marked = true; say(s, 'buff', 'You mark him. Every hit will bite deeper.'); break;
+    case 'mark': hero.marked = true; say(s, 'buff', `You mark ${s.def.words.him}. Every hit will bite deeper.`); break;
     case 'surge': hero.surging = true; say(s, 'buff', 'Magic floods up. Your spell attacks have advantage.'); break;
     case 'ward': hero.temp = hero.level * 2 + Math.max(0, hero.mods[hero.cast]); say(s, 'buff', `A ward settles over you: ${hero.temp} temporary HP.`); break;
     case 'hide': {
       const roll = d20(0, rng) + hero.stealth;
       const dc = 11 + hero.prof;
       hero.hidden = roll >= dc;
-      say(s, hero.hidden ? 'buff' : 'miss', `Stealth ${roll} against ${dc}. ${hero.hidden ? 'He loses sight of you.' : 'He is looking right at you.'}`);
+      say(s, hero.hidden ? 'buff' : 'miss', `Stealth ${roll} against ${dc}. ${capital(s.def.words.he)} ${hero.hidden ? 'loses sight of you.' : 'is looking right at you.'}`);
       break;
     }
     case 'flurry':
@@ -416,7 +451,7 @@ function strike(s, w, rng) {
   if (hero.style === 'dueling' && !w.twoHanded) dmg += 2;
   if (hero.marked) dmg += rollDice('1d6', rng, { crit });
   if (hero.cls === 'rogue' && adv > 0) dmg += rollDice(`${Math.ceil(hero.level / 2)}d6`, rng, { crit });
-  hurtBoss(s, Math.max(1, dmg), w.type, `${w.name}: ${roll}${signed(bonus)} = ${roll + bonus}. ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
+  hurtBoss(s, Math.max(1, dmg), w, `${w.name}: ${roll}${signed(bonus)} = ${roll + bonus}. ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
 }
 
 function castSpell(s, spell, rng) {
@@ -430,11 +465,11 @@ function castSpell(s, spell, rng) {
     const roll = d20(0, rng) + boss.saves;
     const saved = roll >= dc;
     const dmg = saved ? (spell.half ? Math.floor(rollDice(dice, rng) / 2) : 0) : rollDice(dice, rng) + mark(false);
-    if (!dmg) { say(s, 'miss', `${spell.name}: he saves with ${roll} against DC ${dc}. Nothing.`); return; }
-    hurtBoss(s, dmg, spell.type, `${spell.name}: he ${saved ? 'saves' : 'fails'} with ${roll} against DC ${dc}`, rng);
+    if (!dmg) { say(s, 'miss', `${spell.name}: ${s.def.words.he} saves with ${roll} against DC ${dc}. Nothing.`); return; }
+    hurtBoss(s, dmg, spell, `${spell.name}: ${s.def.words.he} ${saved ? 'saves' : 'fails'} with ${roll} against DC ${dc}`, rng);
     return;
   }
-  if (spell.auto) { hurtBoss(s, rollDice(dice, rng) + mark(false), spell.type, `${spell.name}: it cannot miss. Hit`, rng); return; }
+  if (spell.auto) { hurtBoss(s, rollDice(dice, rng) + mark(false), spell, `${spell.name}: it cannot miss. Hit`, rng); return; }
   for (let i = 0; i < (spell.rays ?? 1) && boss.hp > 0 && hero.hp > 0; i++) spellAttack(s, spell, dice, hero.prof + mod, mark, rng);
 }
 
@@ -443,41 +478,43 @@ function spellAttack(s, spell, dice, bonus, mark, rng) {
   const roll = d20(Math.max(attackAdvantage(s), hero.surging ? 1 : 0), rng);
   const crit = roll === 20;
   if (roll === 1 || (!crit && roll + bonus < boss.ac)) { say(s, 'miss', `${spell.name}: ${roll}${signed(bonus)} = ${roll + bonus}. Miss.`); return; }
-  hurtBoss(s, rollDice(dice, rng, { crit }) + mark(crit), spell.type, `${spell.name}: ${roll}${signed(bonus)} = ${roll + bonus}. ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
+  hurtBoss(s, rollDice(dice, rng, { crit }) + mark(crit), spell, `${spell.name}: ${roll}${signed(bonus)} = ${roll + bonus}. ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng, crit);
 }
 
-function hurtBoss(s, raw, type, lead, rng, crit = false) {
+function hurtBoss(s, raw, tool, lead, rng, crit = false) {
   const { boss } = s;
+  const { type } = tool;
   const lit = boss.open === 0 && !boss.reeling;
   const dmg = lit ? Math.max(1, Math.floor(raw / 2)) : raw;
   boss.hp = Math.max(0, boss.hp - dmg);
-  say(s, 'hit', `${lead} for ${dmg} ${type}.${lit ? ' The lantern light swallows half of it.' : ''}`, { amount: dmg, crit, type });
+  say(s, 'hit', `${lead} for ${dmg} ${type}.${lit ? ` ${s.def.text.guarded}` : ''}`, { amount: dmg, crit, type });
   learn(s, lit ? 'resist' : 'open');
-  if (boss.hp > 0 && boss.raised && DOUSES.includes(type)) strikeLantern(s, rng);
+  if (boss.hp > 0 && boss.raised && breaksGuard(tool, s.def)) strikeGuard(s, rng);
 }
 
-function strikeLantern(s, rng) {
+function strikeGuard(s, rng) {
   const { boss } = s;
   if (boss.raised === 'trap') {
     boss.raised = null;
     learn(s, 'trap');
-    say(s, 'info', 'The lantern was waiting for it. Burning oil bursts over you!');
-    hurtHero(s, rollDice(boss.dice.backfire, rng), 'fire', 'Oil fire');
+    say(s, 'info', s.def.text.backfire);
+    hurtHero(s, rollDice(boss.dice.backfire, rng), s.def.moves.backfire.type, s.def.moves.backfire.name);
     return;
   }
   boss.raised = null;
   boss.reeling = true;
-  boss.step = 0; // the Express is cancelled; his routine starts over
+  boss.step = 0; // the big one is cancelled; the routine starts over
   learn(s, 'douse');
-  say(s, 'douse', 'The lantern goes OUT. The humming stops. He staggers.');
+  say(s, 'douse', s.def.text.broken);
 }
 
 function study(s, rng) {
   const roll = d20(0, rng) + s.hero.study;
-  const unknown = STUDY_ORDER.find(id => !s.notes.includes(id) && (id !== 'trap' || s.boss.phase === 1));
-  if (roll < 12 || !unknown) { say(s, 'miss', `You study him: ${roll} against DC 12. ${unknown ? 'Nothing you can use.' : 'You have already seen all of his tricks.'}`); return; }
+  const bluffing = s.def.phases[s.boss.phase].includes('feint');
+  const unknown = STUDY_ORDER.find(id => !s.notes.includes(id) && (id !== 'trap' || bluffing));
+  if (roll < 12 || !unknown) { say(s, 'miss', `You study ${s.def.words.him}: ${roll} against DC 12. ${unknown ? 'Nothing you can use.' : `You have already seen all of ${s.def.words.his} tricks.`}`); return; }
   learn(s, unknown);
-  say(s, 'study', `You study him: ${roll} against DC 12. ${NOTES[unknown]}`);
+  say(s, 'study', `You study ${s.def.words.him}: ${roll} against DC 12. ${s.def.notes[unknown]}`);
 }
 
 const signed = n => (n < 0 ? `${n}` : `+${n}`);
@@ -508,18 +545,18 @@ function heroSave(s, rng) {
 }
 
 function bossTurn(s, rng) {
-  const { boss, hero, turn } = s;
-  const pattern = BOSSES[boss.id].phases[boss.phase];
+  const { boss, def, hero, turn } = s;
+  const pattern = def.phases[boss.phase];
   if (boss.reeling) {
     boss.reeling = false;
     boss.open = 2;
     boss.stunned = true;
-    say(s, 'info', 'He fumbles for a match and loses his turn. He is wide open.');
+    say(s, 'info', def.text.dazed);
   } else {
     if (boss.open > 0) {
       boss.open -= 1;
       boss.stunned = false;
-      if (boss.open === 0) say(s, 'info', 'A match flares. The lantern is lit again.');
+      if (boss.open === 0) say(s, 'info', def.text.mended);
     }
     const move = pattern[boss.step];
     boss.raised = null;
@@ -527,22 +564,21 @@ function bossTurn(s, rng) {
       const roll = d20(turn.dodging ? -1 : 0, rng);
       const crit = roll === 20;
       const hit = crit || (roll !== 1 && roll + boss.attack >= hero.ac);
-      say(s, 'boss', `TICKET PUNCH: ${roll}+${boss.attack} = ${roll + boss.attack} against your AC ${hero.ac}. ${crit ? 'CRITICAL HIT!' : hit ? 'Hit.' : 'Miss.'}`);
-      if (hit) hurtHero(s, rollDice(boss.dice.punch, rng, { crit }), 'piercing', 'Ticket Punch');
+      say(s, 'boss', `${def.moves.punch.name.toUpperCase()}: ${roll}+${boss.attack} = ${roll + boss.attack} against your AC ${hero.ac}. ${crit ? 'CRITICAL HIT!' : hit ? 'Hit.' : 'Miss.'}`, { move });
+      if (hit) hurtHero(s, rollDice(boss.dice.punch, rng, { crit }), def.moves.punch.type, def.moves.punch.name);
     } else if (move === 'sweep' || move === 'express') {
-      const express = move === 'express';
-      say(s, 'boss', express ? 'THE EXPRESS comes through. Not past you. THROUGH.' : 'LANTERN SWEEP. Fire rolls across the platform.');
-      if (express) learn(s, 'express');
+      say(s, 'boss', def.moves[move].line, { move, type: def.moves[move].type });
+      if (move === 'express') learn(s, 'express');
       const save = heroSave(s, rng);
       const full = rollDice(boss.dice[move], rng);
       say(s, 'info', `${save.text}. ${save.ok ? 'Half damage.' : 'Failed.'}`);
-      hurtHero(s, save.ok ? Math.floor(full / 2) : full, express ? 'force' : 'fire', express ? 'The Express' : 'Lantern Sweep');
+      hurtHero(s, save.ok ? Math.floor(full / 2) : full, def.moves[move].type, def.moves[move].name);
     } else if (move === 'signal') {
       boss.raised = 'signal';
-      say(s, 'tell', 'He lifts the lantern HIGH. Somewhere, the rails begin to hum.');
+      say(s, 'tell', def.text.signal);
     } else {
       boss.raised = 'trap';
-      say(s, 'tell', 'He lifts the lantern HIGH. The rails are silent.');
+      say(s, 'tell', def.text.trap);
     }
     boss.step = (boss.step + 1) % pattern.length;
   }

@@ -10,11 +10,26 @@ export const ART = Object.fromEntries(Object.entries(files).map(([path, url]) =>
 
 /** Fetch the art that changes mid-fight up front so a new pose never flashes an empty frame. */
 export function preloadArt() {
-  Object.keys(ART).filter(k => /^(conductor|express|fx)/.test(k)).forEach(k => { new Image().src = ART[k]; });
+  Object.keys(ART).filter(k => /^(conductor|express|fx|guard|aura)/.test(k)).forEach(k => { new Image().src = ART[k]; });
 }
 
-export function Boss({ raised, dark, phase, down, name }) {
+/** `look` is the set of parts of a player-made boss; without one this is the Conductor. */
+export function Boss({ look, raised = null, dark = false, phase = 0, down = false, name }) {
   const lantern = dark ? 'dark' : raised ?? 'low';
+  if (look) {
+    const arm = raised && !dark ? 'up' : 'low';
+    return (
+      <>
+        {raised && !dark && !down && <span className={`bb-glow bb-glow--${raised}`} />}
+        <div className={`bb-boss__img${down ? ' bb-boss__img--fade' : ''}`} role="img" aria-label={name}>
+          {phase > 0 && <img className="bb-aura" src={ART.aura} alt="" />}
+          <img src={ART[`body-${look.body}-${look.colour}-${arm}`]} alt="" />
+          <img src={ART[`head-${look.head}`]} alt="" />
+          <img src={ART[`guard-${look.guard}-${lantern}`]} alt="" />
+        </div>
+      </>
+    );
+  }
   return (
     <>
       {raised && !dark && !down && <span className={`bb-glow bb-glow--${raised}`} />}
@@ -42,4 +57,15 @@ const EFFECTS = {
 /** A four-frame burst that shows what kind of damage landed. */
 export function Impact({ type }) {
   return <span className="bb-impact" style={{ backgroundImage: `url("${ART[`fx-${EFFECTS[type] ?? 'arcane'}`]}")` }} />;
+}
+
+/** A wave of bursts rolling from the boss to the hero, for player-made bosses' area attacks. */
+export function Barrage({ type, big }) {
+  return (
+    <span className={`bb-barrage${big ? ' bb-barrage--big' : ''}`}>
+      {Array.from({ length: big ? 10 : 5 }, (_, i) => (
+        <span key={i} style={{ left: `${38 + (i % 5) * 13}%`, top: `${big && i > 4 ? 38 : 72}%`, '--late': `${(i % 5) * 0.11 + (i > 4 ? 0.08 : 0)}s` }}><Impact type={type} /></span>
+      ))}
+    </span>
+  );
 }

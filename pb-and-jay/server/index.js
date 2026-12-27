@@ -11,6 +11,7 @@ import { getProvider, listProviders } from './providers/index.js';
 import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
+import { bossRoutes } from './bosses.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { sendDmPostNotification, sendMembershipConfirmation, sendPasswordResetEmail, isEmailEnabled } from './email.js';
@@ -1712,6 +1713,8 @@ app.delete('/api/wiki/:id', requireAuth, requireDM, async (req, res) => {
 });
 
 // --- Spells (stored as WikiEntry with category "Spells") ---
+app.use('/api/bosses', requireAuth, bossRoutes(prisma));
+
 app.get('/api/spells', requireAuth, async (req, res) => {
   const entries = await prisma.wikiEntry.findMany({
     where: { category: 'Spells' },

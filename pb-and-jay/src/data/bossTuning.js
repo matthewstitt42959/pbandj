@@ -1,6 +1,6 @@
 // Sizes the boss to one character by playing quick simulated fights, and holds the
 // simulated players the tests use to prove the fight is hard but beatable.
-import { WEAPONS, availableLoadout, averageDice, baselineDamage, createBattle, act, legalActions } from './bossBattle';
+import { CONDUCTOR, WEAPONS, breaksGuard, availableLoadout, averageDice, baselineDamage, createBattle, act, legalActions } from './bossBattle';
 import { SPELLS } from '../../server/spellData';
 import { getHitDie, calculateMaxHP } from '../utils/characterUtils';
 import { CLASSES, CLASS_PRIMARY_ABILITIES } from './dnd2024';
@@ -32,20 +32,22 @@ export function sampleCharacter(cls, level = 1) {
   };
 }
 
-const crushing = id => WEAPONS[id].type === 'bludgeoning';
-
-export function playOut(character, skill, rng, bossHp) {
+export function playOut(character, skill, rng, bossHp, foe = CONDUCTOR) {
   const opts = availableLoadout(character);
   const byDamage = [...opts.weapons].sort((a, b) => averageDice(WEAPONS[b].dice) - averageDice(WEAPONS[a].dice));
   const spellRank = [...opts.spells].sort((a, b) => b.level - a.level || averageDice(b.dice) - averageDice(a.dice));
   const cantrip = spellRank.find(s => s.level === 0);
   const nuke = spellRank.find(s => s.level > 0 && (s.half || !s.save)) ?? cantrip;
   const expert = skill === 'expert';
-  const weapons = expert ? [byDamage[0], opts.weapons.find(crushing)] : byDamage.slice(0, 2);
+  const breaks = id => breaksGuard(WEAPONS[id], foe);
+  const breaker = byDamage.find(breaks);
+  const plain = byDamage.find(id => !breaks(id));
+  const breakSpell = spellRank.find(s => breaksGuard(s, foe));
+  const weapons = expert ? [plain, breaker ?? byDamage.find(id => id !== plain)] : byDamage.slice(0, 2);
   let state = createBattle(character, {
-    weapons, spells: [nuke?.name, cantrip?.name].filter(Boolean),
+    weapons, spells: (expert && !breaker && breakSpell ? [breakSpell.name, cantrip.name] : [nuke?.name, cantrip?.name]).filter(Boolean),
     items: expert ? ['flask', 'draught'] : ['draught', 'shot'],
-  }, rng, { bossHp });
+  }, rng, { bossHp, boss: foe });
 
   for (let guard = 0; state.status === 'player' && guard < 300; guard++) {
     const legal = legalActions(state);
@@ -56,7 +58,7 @@ export function playOut(character, skill, rng, bossHp) {
     let move = null;
     if (can('power') && (healing ? hurt : true)) move = can('power');
     if (!move && hurt) move = can('item', 'draught');
-    if (!move && expert && boss.raised === 'signal') move = can('item', 'flask') ?? can('attack', weapons[1]);
+    if (!move && expert && boss.raised === 'signal') move = can('item', 'flask') ?? (breaker ? can('attack', breaker) : breakSpell && can('spell', breakSpell.name));
     if (!move && skill === 'careful' && boss.raised) move = can('defend');
     if (!move && !hurt) move = can('item', 'shot');
     if (!move) {
@@ -73,34 +75,31 @@ export function playOut(character, skill, rng, bossHp) {
   return state;
 }
 
-export function winRate(character, skill, runs, bossHp, seed = 1) {
+export function winRate(character, skill, runs, bossHp, seed = 1, foe = CONDUCTOR) {
   const rng = seeded(seed);
   let wins = 0;
   let rounds = 0;
   for (let i = 0; i < runs; i++) {
-    const end = playOut(character, skill, rng, bossHp);
+    const end = playOut(character, skill, rng, bossHp, foe);
     if (end.status === 'won') wins += 1;
     rounds += end.round;
   }
   return { wins: wins / runs, rounds: rounds / runs };
 }
 
-/** How often someone who knows every trick should win. Everyone else does much worse. */
-export const EXPERT_WIN_RATE = 0.45;
-
 /**
- * Boss HP at which the best simulated play of this character wins about EXPERT_WIN_RATE of fights.
+ * Boss HP at which the best simulated play of this character wins about as often as the boss's winRate says.
  * Same character in, same number out.
  */
-export function tuneBossHp(character, runs = 100) {
+export function tuneBossHp(character, foe = CONDUCTOR, runs = 100) {
   const base = baselineDamage(character);
   let low = base;
   let high = base * 20;
   for (let i = 0; i < 7; i++) {
     const mid = (low + high) / 2;
     // Whichever approach does best sets the bar, so brute force never beats reading the tells.
-    const best = Math.max(...['expert', 'naive'].map(k => winRate(character, k, runs, Math.round(mid), 7 + i).wins));
-    if (best > EXPERT_WIN_RATE) low = mid;
+    const best = Math.max(...['expert', 'naive'].map(k => winRate(character, k, runs, Math.round(mid), 7 + i, foe).wins));
+    if (best > foe.winRate) low = mid;
     else high = mid;
   }
   return Math.max(4, Math.round((low + high) / 2));

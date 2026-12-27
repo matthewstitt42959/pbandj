@@ -45,6 +45,14 @@ simulated play wins about 45% of the time. The pixel art in
 `conductor-*.webp` files to use other boss artwork. Fights never write to the saved character;
 attempts and discovered notes are kept in `localStorage`.
 
+Players can make their own bosses. A boss is saved as a small recipe (names, look, guard,
+style, damage types), never as stats: `server/bossRecipe.js` lists every allowed choice and
+checks what comes in, and `src/data/bossForge.js` turns a recipe into the same shape as
+`CONDUCTOR`. `server/bosses.js` serves `/api/bosses`: a boss is private until its maker shares
+it, only the maker can change it, and a SUPER_DM can delete a shared one. Win counts are
+reported by the browser, so treat them as a fun scoreboard. Two-handed weapons never break a
+guard; without that rule, simply attacking beat some bosses.
+
 ## Chrome: who gets the navbar
 
 `src/App.jsx`'s `AppShell` decides this with `hideChrome`: the Hub, `/games/*`, and

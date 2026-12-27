@@ -1,6 +1,6 @@
 """Draw the Boss Battle pixel art (16-bit console style) and save it as WebP.
 
-usage: python3 scripts/build-boss-art.py [output dir]
+usage: python3 scripts/build-boss-art.py [output dir] [names starting with ...]
 
 Needs numpy, scipy and Pillow; none of them ship with the app. Every sprite is a stack
 of simple shapes. Each shape gets a rounded surface, is lit by a key light, a cool rim
@@ -252,6 +252,218 @@ def conductor_down():
     s.shape([(96, 149), (130, 148), (137, 154), (118, 152), (100, 154)], 'black', 2, lift=.14); s.shape([(114, 133), (118, 137), (116, 143), (112, 143), (110, 137)], 'brass', 2)
     s.turn = (72, 16, 148, 2, 2); lantern(s, 16, 136, 'dark')
     return s.image(40)
+
+
+# ── Parts for player-made bosses ────────────────────────────────────────────
+# Every part is drawn on the Conductor's 144 x 168 frame around the same neck and hands,
+# so any body, head and guard fit together when their images are stacked.
+CLOTH = dict(navy=('navy', 'red'), red=('red', 'black'), green=('green', 'brown'), purple=('purple', 'black'), black=('black', 'red'), white=('white', 'purple'))
+
+
+def claw_hand(s, x, y, down=True, mat='bone'):
+    k = 1 if down else -1
+    for i in range(4): s.shape([(x - 5 + i * 2.8, y), (x - 2.4 + i * 2.8, y), (x - 4.6 + i * 3.2, y + k * 10)], mat, 1.6)
+    s.ell(x, y, 5, 4, mat)
+
+
+def body(kind, colour, up):
+    s = Sprite(144, 168)
+    main, second = CLOTH[colour]
+    fan = (76, -14, 34, 1.5)
+    if kind == 'coat':
+        s.limb((67, 98), (62, 150), 7.5, 5.5, 'black'); s.limb((85, 98), (91, 150), 7.5, 5.5, 'black')
+        for q in ([(54, 148), (69, 148), (70, 163), (50, 163)], [(84, 148), (98, 148), (107, 163), (84, 163)]): s.shape(q, 'black', 4, lift=.12)
+        s.limb((102, 54), (117, 78), 9, 7, main); s.limb((117, 78), (125, 99), 7, 6, main); claw_hand(s, 126, 106)
+        s.shape([(50, 60), (76, 58), (73, 104), (66, 158), (54, 150), (46, 161), (38, 149), (26, 154), (38, 104)], main, 8, folds=fan)
+        s.shape([(78, 58), (102, 60), (113, 102), (127, 152), (116, 150), (110, 161), (102, 150), (92, 158), (80, 104)], main, 8, folds=fan)
+        s.shape([(52, 50), (76, 45), (102, 50), (99, 78), (95, 100), (77, 104), (58, 100), (53, 78)], main, 10, folds=(76, -40, 40, .6))
+        s.shape([(66, 46), (77, 60), (89, 46), (84, 100), (70, 100)], second, 4); s.shape([(56, 92), (98, 92), (98, 99), (55, 99)], 'brown', 3); s.shape([(71, 90), (83, 90), (83, 101), (71, 101)], 'brass', 3, lift=.1)
+        s.shape([(56, 50), (56, 30), (72, 46), (77, 56), (83, 46), (98, 30), (99, 50), (84, 66), (77, 72), (70, 66)], main, 4, lift=.1)
+    elif kind == 'armour':
+        s.shape([(46, 56), (108, 56), (124, 152), (112, 146), (104, 158), (76, 148), (48, 158), (40, 146), (28, 152)], main, 8, folds=fan, lift=-.12)
+        for a, b, f in (((66, 98), (61, 150), -1), ((87, 98), (92, 150), 1)): s.limb(a, b, 9, 7, 'iron'); s.ell((a[0] + b[0]) / 2, 124, 8, 7, 'iron', lift=.1); s.shape([(b[0] - 9, 146), (b[0] + 9, 146), (b[0] + 10 + f * 3, 163), (b[0] - 10 + f * 3, 163)], 'iron', 4)
+        s.shape([(121, 92), (127, 92), (131, 160), (127, 167), (122, 160)], 'iron', 3, lift=.16); s.limb((112, 92), (136, 92), 2.4, 2.4, 'brass')
+        s.limb((104, 56), (118, 78), 9, 8, 'iron'); s.limb((118, 78), (125, 94), 8, 7, 'iron'); s.ell(125, 100, 6, 6, 'iron'); s.limb((124, 78), (124, 90), 1.8, 1.8, 'brown')
+        s.shape([(56, 92), (98, 92), (106, 120), (92, 116), (77, 124), (62, 116), (48, 120)], 'iron', 5, folds=(77, 40, 20, 1))
+        s.shape([(52, 50), (77, 45), (102, 50), (101, 74), (94, 96), (77, 100), (60, 96), (53, 74)], 'iron', 12, lift=.04)
+        s.ink([(77, 50), (77, 97)], '#98a6bc', 1.4); s.ink([(55, 76), (77, 84), (99, 76)], '#23283a', 1.4)
+        s.shape([(66, 56), (77, 52), (88, 56), (86, 70), (77, 78), (68, 70)], main, 4, lift=.08); s.ell(77, 64, 4, 4, 'brass', lift=.1)
+        for x, d in ((44, -1), (108, 1)): s.ell(x, 54, 15, 11, 'iron', lift=.06); s.ell(x + d * 2, 50, 11, 7, main, lift=.06); s.shape([(x - 4, 45), (x + d * 6, 27), (x + 5, 46)], 'iron', 3, lift=.1)
+        s.shape([(62, 50), (64, 40), (90, 40), (92, 50), (77, 56)], 'iron', 4)
+    elif kind == 'robe':
+        s.shape([(56, 70), (98, 70), (108, 120), (116, 148), (106, 144), (101, 160), (92, 146), (85, 166), (76, 148), (66, 163), (60, 146), (49, 158), (46, 142), (34, 148), (46, 116)], main, 10, folds=(76, 0, 30, 2), lift=-.02)
+        s.limb((133, 30), (120, 158), 1.9, 1.9, 'brown'); s.shape([(133, 28), (118, 20), (98, 24), (90, 36), (104, 31), (120, 34), (131, 40)], 'iron', 3, lift=.16)  # scythe
+        s.shape([(98, 52), (112, 60), (126, 82), (134, 106), (124, 104), (116, 114), (110, 98), (98, 78)], main, 7, folds=(100, 30, 18, 1.4)); claw_hand(s, 126, 98)
+        s.shape([(50, 56), (62, 47), (77, 45), (92, 47), (104, 56), (100, 84), (92, 102), (77, 106), (62, 102), (54, 84)], main, 10, folds=(76, 10, 26, 1.4))
+        s.shape([(68, 48), (86, 48), (84, 104), (90, 140), (77, 152), (65, 140), (70, 104)], second, 4); s.ink([(68, 50), (70, 104), (65, 140)], '#dca02c', 1.2); s.ink([(86, 50), (84, 104), (90, 140)], '#dca02c', 1.2)
+        for i, x in enumerate((61, 67, 73, 79, 85, 91)): s.ell(x, 74 + [0, 4, 6, 6, 4, 0][i], 2.6, 2.6, 'bone', line=False, lift=.1)
+        s.shape([(46, 62), (54, 47), (77, 41), (100, 47), (108, 62), (92, 66), (77, 72), (62, 66)], main, 6, folds=(76, 14, 22, 1.2), lift=.08)
+    else:  # beast
+        fur = main
+        s.shape([(92, 116), (112, 128), (126, 146), (140, 148), (134, 160), (114, 156), (94, 138)], fur, 5, lift=-.08)
+        for d in (-1, 1):
+            c0 = 77 + d * 15; s.limb((c0, 104), (c0 + d * 12, 128), 13, 9, fur); s.limb((c0 + d * 12, 128), (c0 + d * 4, 150), 8, 5, fur); s.shape([(c0 - 8, 150), (c0 + 10, 150), (c0 + 13, 163), (c0 - 12, 163)], fur, 4)
+            for i in range(4): s.shape([(c0 - 12 + i * 6, 158), (c0 - 8 + i * 6, 158), (c0 - 11 + i * 6, 166)], 'bone', 1.6)
+        s.limb((106, 56), (122, 80), 13, 9, fur); s.limb((122, 80), (126, 100), 9, 7, fur); claw_hand(s, 126, 108)
+        s.shape([(44, 58), (56, 44), (77, 40), (98, 44), (110, 58), (106, 86), (98, 116), (77, 124), (56, 116), (48, 86)], fur, 16, folds=(76, -20, 44, 1))
+        s.shape([(62, 60), (77, 54), (92, 60), (90, 90), (84, 114), (77, 118), (70, 114), (64, 90)], 'bone', 8, folds=(77, 0, 40, .8), lift=-.12)
+        for x, y, d in ((44, 50, -1), (38, 60, -1), (52, 42, -1), (110, 50, 1), (116, 60, 1), (102, 42, 1)): s.shape([(x - 5, y + 7), (x + d * 9, y - 9), (x + 6, y + 6)], fur, 3, lift=.1)
+        s.ink([(58, 92), (70, 98)], '#c03430', 1.6); s.ink([(58, 98), (68, 103)], '#c03430', 1.6)
+        for x in (64, 71, 77, 83, 90): s.shape([(x - 4, 52), (x + 4, 52), (x, 64)], second, 3)
+    # near arm; the hand lands where the guard is held
+    sleeve = 'iron' if kind == 'armour' else main
+    big = 3 if kind == 'beast' else 0
+    if up: s.limb((49, 57), (31, 49), 9.5 + big, 7.5 + big, sleeve, lift=.05); s.limb((31, 49), (23, 28), 7.5 + big, 6, sleeve, lift=.05); claw_hand(s, 20, 20, down=False)
+    else: s.limb((49, 58), (34, 82), 9.5 + big, 7.5 + big, sleeve, lift=.05); s.limb((34, 82), (27, 102), 7.5 + big, 6, sleeve, lift=.05); claw_hand(s, 25, 109)
+    if kind == 'armour': s.ell(43, 54, 14, 11, 'iron', lift=.08); s.ell(41, 50, 10, 7, main, lift=.08)
+    return s.image(48)
+
+
+def head(kind):
+    s = Sprite(144, 168)
+    def eyes(y=29, dx=5.5, colour='#ff4030', x=78):
+        for d in (-1, 1): s.dot(x + d * dx - 1.5, y, colour, 3, 2.4, glow=True); s.dot(x + d * dx - .5, y + .6, '#fff0c0', 1, 1, glow=True)
+    if kind == 'skull':
+        s.shape([(66, 36), (89, 36), (87, 45), (82, 49), (74, 49), (69, 45)], 'bone', 5, lift=-.04); s.ell(77.5, 26, 14, 14, 'bone', lift=.06)
+        s.ell(72.5, 29, 4, 4.4, 'black', lift=-.3); s.ell(84, 29, 3.8, 4.4, 'black', lift=-.3); eyes(28, 5.7)
+        s.flatshape([(79, 33.5), (81.2, 38), (77.4, 38)], '#2a1822'); s.ink([(70.5, 41.5), (86, 41.5)], '#2a1822', 1.1)
+        for x in (72, 75, 78, 81, 84): s.ink([(x, 39.5), (x, 44.5)], '#74605c', .8)
+        s.shape([(63, 18), (63, 5), (69, 12), (73, 1), (78, 10), (83, 1), (87, 12), (93, 5), (93, 18), (78, 22)], 'brass', 4, lift=.06)
+        for x in (69, 78, 87): s.ell(x, 16, 2, 2, 'red', line=False, lift=.2)
+    elif kind == 'demon':
+        for d in (-1, 1): s.shape([(78 + d * 6, 18), (78 + d * 18, 18), (78 + d * 27, 9), (78 + d * 25, -4 + 4), (78 + d * 34, 10), (78 + d * 24, 25), (78 + d * 12, 28)], 'bone', 4, lift=-.04)
+        s.shape([(64, 20), (78, 12), (92, 20), (93, 32), (86, 45), (78, 51), (70, 45), (63, 32)], 'red', 9, lift=.08)
+        s.shape([(66, 25), (77, 30), (77, 33), (67, 31)], 'black', 2); s.shape([(90, 25), (79, 30), (79, 33), (89, 31)], 'black', 2); eyes(28.5, 5.6, '#ffd040')
+        s.flatshape([(69, 38), (87, 38), (83, 45), (73, 45)], '#1a0408')
+        for x in (70, 74, 79, 83): s.flatshape([(x, 38), (x + 3, 38), (x + 1.5, 42)], '#fffdf0')
+    elif kind == 'hood':
+        s.shape([(58, 48), (56, 26), (64, 10), (80, 2), (94, 10), (101, 28), (98, 48), (78, 56)], 'black', 9, curve=True, folds=(78, -10, 22, 1.3), lift=.1)
+        s.flatshape([(66, 44), (64, 28), (70, 17), (80, 13), (89, 19), (93, 30), (90, 44), (78, 51)], '#04030a', curve=True); eyes(28, 6, '#84f0d0', x=79)
+    elif kind == 'raven':
+        for x, y, x1, y1 in ((66, 16, 56, 4), (72, 12, 66, -1 + 1), (64, 24, 51, 16), (63, 32, 51, 29)): s.shape([(x, y - 3), (x1, y1), (x + 3, y + 6)], 'black', 3, lift=.1)
+        s.ell(77, 27, 14, 15, 'black', lift=.14); s.shape([(66, 38), (90, 38), (94, 52), (78, 57), (61, 52)], 'black', 5, folds=(78, 0, 40, 1.2), lift=.12)
+        s.shape([(82, 24), (98, 27), (112, 37), (117, 46), (104, 41), (84, 38)], 'orange', 5, lift=.02); s.ink([(84, 32), (100, 34), (113, 42)], '#381008', 1)
+        s.ell(80, 25, 4.4, 4.4, 'brass', lift=.1); s.dot(79, 24, '#1a0408', 3, 3, glow=True)
+    elif kind == 'wolf':
+        for a in ([(66, 20), (62, 0), (77, 13)], [(82, 13), (93, 0), (92, 21)]): s.shape(a, 'grey', 4)
+        s.shape([(62, 24), (72, 12), (86, 12), (96, 24), (97, 36), (101, 48), (88, 46), (78, 53), (66, 46), (55, 48), (60, 36)], 'grey', 9, folds=(78, -6, 34, 1))
+        s.shape([(72, 30), (85, 30), (88, 41), (84, 50), (74, 50), (70, 41)], 'white', 5, lift=-.02); s.ell(79, 34, 4, 3, 'black'); eyes(24.5, 7, '#ff5030')
+        s.ink([(72, 43), (79, 41), (86, 43)], '#1c1c2a', 1.2)
+        for x in (73, 82): s.flatshape([(x, 43), (x + 3, 43), (x + 1.5, 48)], '#fffdf0')
+    elif kind == 'helm':
+        s.shape([(74, 10), (70, 0), (84, 2), (100, 12), (106, 30), (96, 22), (86, 14)], 'red', 4, folds=(78, 30, 20, 1))
+        s.shape([(63, 28), (66, 13), (78, 7), (90, 13), (93, 28), (92, 44), (78, 53), (64, 44)], 'iron', 10, lift=.06); s.shape([(76, 7), (80, 7), (81, 50), (75, 50)], 'brass', 2, lift=.05)
+        s.flatshape([(65, 26), (91, 26), (90, 31.5), (66, 31.5)], '#04030a'); eyes(27, 6)
+        for x in (68, 72, 84, 88): s.ink([(x, 36), (x, 43)], '#0e1018', 1.3)
+    else:
+        s.shape([(64, 46), (60, 32), (65, 22), (62, 10), (71, 16), (74, 1), (82, 13), (91, 3), (90, 17), (97, 22), (93, 34), (90, 46), (77, 52)], 'orange', 8, curve=True, line=False, lift=.1)
+        s.shape([(69, 45), (67, 33), (73, 23), (77, 14), (83, 23), (88, 32), (85, 45), (77, 49)], 'blond', 9, curve=True, line=False, lift=.2)
+        s.flatshape([(68, 28), (76, 33), (69, 35)], '#381008'); s.flatshape([(87, 28), (80, 33), (86, 35)], '#381008'); s.flatshape([(70, 40), (74, 38), (77, 41), (81, 38), (85, 40), (80, 45), (74, 45)], '#381008')
+    return s.image(36)
+
+
+def guard(kind, state):
+    s = Sprite(144, 168)
+    x, y = (14, 23) if state in ('signal', 'trap') else (23, 116)
+    broken, trap = state == 'dark', state == 'trap'
+    if kind == 'lantern': lantern(s, x, y, state); return s.image(24)
+    cy = y + 15
+    if kind == 'mirror':
+        s.limb((x, y - 3), (x, cy), 2, 2, 'brass'); s.ell(x, cy, 12.5, 14, 'brass', round_=4)
+        s.flatshape([(x + 9 * np.cos(t), cy + 10.5 * np.sin(t)) for t in np.linspace(0, 6.28, 30)], '#1a1a30' if broken else '#e0304c' if trap else '#a8e8ff')
+        if broken: [s.ink([(x, cy), (x + 9 * np.cos(t), cy + 10 * np.sin(t))], '#78acf0', 1) for t in (.4, 1.6, 2.9, 4.0, 5.2)]
+        else: s.ink([(x - 5, cy + 4), (x + 3, cy - 6)], '#ffffff', 2, glow=True); s.ink([(x - 1, cy + 6), (x + 5, cy - 1)], '#ffffff', 1.2, glow=True)
+    elif kind == 'heart':
+        s.shape([(x, cy + 12), (x - 10, cy + 1), (x - 8, cy - 8), (x - 1, cy - 5), (x + 7, cy - 9), (x + 10, cy)], 'black' if broken else 'red', 7, curve=True, lift=0 if broken else .2 if state != 'low' else .08)
+        if state == 'signal': s.flatshape([(x - 3, cy - 2), (x + 2, cy - 3), (x + 2, cy + 4), (x - 1, cy + 5)], '#ffe8a0', curve=True)
+        if trap: s.flatshape([(x - 3, cy - 2), (x + 2, cy - 3), (x + 2, cy + 4), (x - 1, cy + 5)], '#d060ff', curve=True)
+        for a, b in (((x - 12, cy - 4), (x + 11, cy + 7)), ((x + 12, cy - 5), (x - 9, cy + 9)), ((x, y - 3), (x, cy - 5))): s.limb(a, b, 1.5, 1.5, 'green' if not broken else 'brown', lift=.06)
+        for a, b in ((-13, -9), (13, -10), (13, 9), (-12, 11), (-4, -9), (5, 11)): s.shape([(x + a * .6 - 2, cy + b * .6), (x + a, cy + b), (x + a * .6 + 2, cy + b * .6)], 'green' if not broken else 'brown', 1.6)
+        if broken: s.ink([(x - 2, cy - 8), (x + 2, cy - 1), (x - 2, cy + 4), (x + 1, cy + 11)], '#ff4030', 1.4)
+    else:
+        for i in (-4, 0, 4): s.limb((x + i, y - 2), (x + i * 1.6, cy - 6), 1.3, 1.3, 'red')
+        s.ell(x, cy, 11.5, 11.5, 'pink' if broken else 'bone', lift=.1)
+        if broken: s.ink([(x - 9, cy + 1), (x - 3, cy + 4), (x + 4, cy + 4), (x + 9, cy)], '#340a28', 1.8); [s.ink([(x + d, cy + 4), (x + d * 1.2, cy + 8)], '#340a28', 1.2) for d in (-5, 0, 5)]
+        else:
+            s.ell(x + 2, cy, 6.5, 6.5, 'red' if trap else 'blond' if state == 'signal' else 'teal', lift=.12); s.flatshape([(x + 2, cy - 5), (x + 4, cy), (x + 2, cy + 5), (x, cy)], '#07060e'); s.dot(x + 3, cy - 4, '#ffffff', 2, 2, glow=True)
+            for a, b in (((x - 10, cy - 3), (x - 5, cy - 1)), ((x - 8, cy + 6), (x - 4, cy + 3))): s.ink([a, b], '#c03430', 1)
+    return s.image(24)
+
+
+def aura():
+    """Fire that stands behind any boss once it is half dead."""
+    s = Sprite(144, 168)
+    for mat, grow, low in (('purple', 1, 0), ('pink', .74, 6), ('orange', .48, 12)):
+        for x, base, tall, lean in ((22, 132, 62, -5), (132, 132, 60, 5), (36, 112, 78, -6), (118, 112, 80, 6), (50, 90, 74, -5), (104, 90, 72, 5), (64, 76, 66, -2), (91, 76, 68, 3)):
+            t, w = tall * grow, 14 * grow + 2
+            s.shape([(x - w, base + low), (x - w * .8, base - t * .4), (x + lean - 2, base - t * .7), (x + lean * 2, base - t), (x + lean + w * .5, base - t * .6), (x + w, base - t * .3), (x + w * .8, base + low), (x, base + 8 + low)], mat, 8, curve=True, line=False, lift=.12)
+    return s.image(24)
+
+
+def sky(W, H, floor, stops, colours, seed, stars=70):
+    rng = np.random.default_rng(seed); y, x = np.mgrid[0:H, 0:W].astype(float)
+    cols = np.array([rgb(c) for c in colours])
+    img = np.stack([np.interp(y, stops, cols[:, i]) for i in range(3)], -1)
+    for _ in range(stars): img[rng.integers(0, 60), rng.integers(0, W)] = rng.choice([110, 170, 230])
+    return img, x, y, rng
+
+
+def over(img, s, colours=48):
+    small = np.array(s.image(colours)).astype(float); m = small[..., 3:] / 255
+    return img * (1 - m) + small[..., :3] * m
+
+
+def forest():
+    W, H, F = 420, 176, 118
+    img, x, y, rng = sky(W, H, F, [0, 50, 90, 118], ('#04121c', '#0c3440', '#2c6a60', '#8cb488'), 11)
+    d = np.hypot(x - 310, y - 40); img += np.clip(1 - d / 90, 0, 1)[..., None] ** 2 * np.array([90, 150, 120]); img[d < 19] = rgb('#e8f4c8'); img[(d < 19) & (np.hypot(x - 302, y - 35) < 17)] *= .93
+    for base, col, n, wid in ((40, '#1c5450', 34, 3), (24, '#103a3e', 22, 5)):  # far trunks
+        for px in rng.uniform(-5, W + 5, n):
+            bend = rng.uniform(-6, 6)
+            for yy in range(int(base * rng.uniform(.2, 1)), F): c = int(px + bend * np.sin(yy / 40)); img[yy, max(0, c):max(0, c + wid)] = rgb(col)
+        haze = np.clip((y - 80) / 40, 0, 1)[..., None] * (y < F)[..., None] * .4; img = img * (1 - haze) + haze * rgb('#8cb488')
+    t = Sprite(W, H)
+    for px, r in ((18, 11), (128, 7), (246, 8), (398, 12)):
+        t.shape([(px - r * 1.9, 124), (px - r, 100), (px - r * .8, 40), (px - r * 1.1, -6), (px + r * 1.1, -6), (px + r * .8, 40), (px + r, 100), (px + r * 2, 124), (px, 120)], 'brown', r, folds=(px, -60, 60, 1.4), lift=-.18)
+        for q, yy in ((-1, 26), (1, 48), (1, 10)): t.limb((px + q * r * .6, yy + 14), (px + q * (r + 24), yy), 3.4, 1.4, 'brown', lift=-.18); t.limb((px + q * (r + 12), yy + 6), (px + q * (r + 18), yy - 12), 1.8, .8, 'brown', lift=-.18)
+        t.ell(px, 66, r * .36, 5, 'black', lift=-.2)
+    for px, r in ((160, 12), (196, 7), (280, 9)): t.ell(px, 122, r * 1.5, r * .8, 'grey', lift=-.1)
+    for px, k in ((150, 1), (212, .8), (265, 1.1), (352, .9), (72, .8)):
+        t.limb((px, 126), (px, 126 - 9 * k), 1.8, 1.5, 'bone'); t.shape([(px - 7 * k, 118 - 2 * k), (px, 109 - 3 * k), (px + 7 * k, 118 - 2 * k), (px, 120 - 2 * k)], 'teal', 4, lift=.22)
+    g = ndi.gaussian_filter(rng.random((H, W)), (1, 3)); g = (g - g.min()) / np.ptp(g)
+    ground = np.array([44, 82, 66]) * (.55 + .7 * g + .25 * np.clip((y - F) / 58, 0, 1))[..., None]
+    path = np.exp(-((x - 210 - 20 * np.sin(y / 12)) / (30 + (y - F) * 2.2)) ** 2)[..., None]; ground = ground * (1 - path * .6) + path * .6 * np.array([104, 96, 88]) * (.6 + .6 * g)[..., None]
+    img = np.where((y >= F)[..., None], ground, img); img = over(img, t)
+    for px in (150, 212, 265, 352, 72): img += (np.clip(1 - np.hypot(x - px, y - 116) / 20, 0, 1) ** 2)[..., None] * np.array([30, 110, 100])
+    for i in range(700): gx, gy = int(rng.integers(0, W)), int(rng.integers(F, H - 1)); img[gy - 2:gy + 1, gx] = np.array([70, 124, 84]) * rng.uniform(.6, 1.25)
+    return dithered(img, 96)
+
+
+def crypt():
+    W, H, F = 420, 176, 118
+    img, x, y, rng = sky(W, H, F, [0, 118], ('#0e0c1c', '#2c2a48'), 7, 0)
+    row = np.floor(y / 9); col = np.floor((x + (row % 2) * 9) / 18); tone = (np.sin(row * 12.9 + col * 78.2) * 43758.5) % 1
+    wall = np.array([66, 64, 100]) * (.62 + .22 * tone + .25 * y / F)[..., None]; seam = (y % 9 < 1) | ((x + (row % 2) * 9) % 18 < 1); wall[seam] *= .55
+    img = wall
+    for cx in (87, 217, 347):  # tall windows of moonlight
+        inside = (np.abs(x - cx) < 21) & (y > 44) & (y < 104) | (np.hypot(x - cx, y - 44) < 21)
+        edge = ndi.binary_dilation(inside, iterations=4) & ~inside; img[edge] = np.array([92, 90, 130]); img[inside] = (np.array([40, 64, 130]) + np.clip(1 - np.hypot(x - cx - 4, y - 50) / 60, 0, 1)[..., None] * np.array([90, 120, 130]))[inside]
+        img[inside & ((np.abs(x - cx) < 1.2) | (np.abs((y - 30) % 17) < 1.2))] = rgb('#141226')
+    s = Sprite(W, H)
+    for px in (22, 152, 282, 402):
+        s.shape([(px - 9, 10), (px + 9, 10), (px + 8, 112), (px - 8, 112)], 'grey', 8, lift=-.16)
+        for yy, r in ((8, 14), (112, 13), (118, 15)): s.shape([(px - r, yy - 4), (px + r, yy - 4), (px + r - 1, yy + 4), (px - r + 1, yy + 4)], 'grey', 4, lift=-.1)
+        s.ell(px, 32, 6, 7, 'bone', lift=-.08); s.dot(px - 4, 31, '#0e0c1c', 3, 3); s.dot(px + 1, 31, '#0e0c1c', 3, 3); s.dot(px - 2, 37, '#0e0c1c', 4, 1)
+    fires = [(152, 64), (282, 64)]
+    torch = Sprite(W, H)
+    for px, yy in fires: torch.shape([(px - 7, yy), (px + 7, yy), (px + 3, yy + 9), (px - 3, yy + 9)], 'iron', 3); torch.shape([(px - 6, yy), (px - 4, yy - 9), (px, yy - 17), (px + 4, yy - 9), (px + 6, yy)], 'orange', 4, curve=True, line=False, lift=.2); torch.flatshape([(px - 3, yy), (px, yy - 10), (px + 3, yy)], '#fff0a0', curve=True)
+    s.shape([(186, 106), (248, 106), (252, 124), (182, 124)], 'grey', 5, lift=-.12); s.shape([(182, 98), (252, 98), (254, 107), (180, 107)], 'grey', 3, lift=-.02); s.ell(217, 115, 5, 5, 'bone', lift=-.08)
+    fy = np.clip(y - F + 3, 1, None); depth = 150 / fy; u, v = (x - W / 2) * depth / 24, depth * 1.7
+    slab = (np.floor(u) * 7 + np.floor(v) * 13) % 5; fl = np.array([72, 68, 98]) * (.55 + .08 * slab + .42 * np.clip((y - F) / 58, 0, 1))[..., None]
+    joint = (np.abs(u - np.round(u)) < .05) | (np.abs(v - np.round(v)) < .06); fl[joint] *= .6
+    fl += sum(np.exp(-((x - px) / 34) ** 2) for px, _ in fires)[..., None] * np.array([70, 36, 12]); img = np.where((y >= F)[..., None], fl, img)
+    for px, yy in fires: img += (np.clip(1 - np.hypot(x - px, y - yy + 6) / 60, 0, 1) ** 2)[..., None] * np.array([170, 84, 26])
+    out = dithered(over(img, s), 96).convert('RGBA'); out.alpha_composite(torch.image(16)); return out.convert('RGB')
 
 
 # ── Heroes: 96 x 76 frames, facing left, standing at x=66 ───────────────────
@@ -579,6 +791,15 @@ def jobs():
     for kind in ('slash', 'pierce', 'blunt', *BURST): yield f'fx-{kind}', effect, (kind,)
     yield 'platform', platform, ()
     yield 'express', express, ()
+    yield 'forest', forest, ()
+    yield 'crypt', crypt, ()
+    for kind in ('coat', 'armour', 'robe', 'beast'):
+        for colour in CLOTH:
+            for up in (False, True): yield f'body-{kind}-{colour}-{"up" if up else "low"}', body, (kind, colour, up)
+    for kind in ('skull', 'demon', 'hood', 'raven', 'wolf', 'helm', 'flame'): yield f'head-{kind}', head, (kind,)
+    for kind in ('lantern', 'mirror', 'heart', 'eye'):
+        for state in ('low', 'signal', 'trap', 'dark'): yield f'guard-{kind}-{state}', guard, (kind, state)
+    yield 'aura', aura, ()
 
 
 def draw(job):
@@ -588,6 +809,6 @@ def draw(job):
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor() as pool: list(pool.map(draw, jobs()))
+    with ProcessPoolExecutor() as pool: list(pool.map(draw, [j for j in jobs() if j[0].startswith(tuple(sys.argv[2:]) or '')]))
     files = list(OUT.glob('*.webp'))
     print(len(files), 'images,', sum(f.stat().st_size for f in files) // 1024, 'KB')

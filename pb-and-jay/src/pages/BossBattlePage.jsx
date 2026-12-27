@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BossBattle from '../components/bossBattle/BossBattle';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,15 @@ export default function BossBattlePage() {
   const { authFetch } = useAuth();
   const [characters, setCharacters] = useState(null);
   const [error, setError] = useState('');
+  const store = useMemo(() => {
+    const send = (path, method, body) => authFetch(`/api/bosses${path}`, { method, body: JSON.stringify(body) });
+    return {
+      list: () => authFetch('/api/bosses'),
+      save: ({ id, ...draft }) => (id ? send(`/${id}`, 'PUT', draft) : send('', 'POST', draft)),
+      remove: id => send(`/${id}`, 'DELETE'),
+      report: (id, bossWon) => send(`/${id}/fights`, 'POST', { bossWon }),
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let live = true;
@@ -27,5 +36,5 @@ export default function BossBattlePage() {
       </div>
     );
   }
-  return <BossBattle characters={characters} />;
+  return <BossBattle characters={characters} store={store} />;
 }

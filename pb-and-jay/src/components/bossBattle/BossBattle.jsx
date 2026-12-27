@@ -1,31 +1,77 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CONDUCTOR, ITEMS, LOADOUT, NOTES, POWERS, WEAPONS,
-  act, availableLoadout, createBattle, currentTell, legalActions,
+  CONDUCTOR, LOADOUT, POWERS, WEAPONS,
+  act, availableLoadout, createBattle, currentTell, itemInfo, legalActions,
 } from '../../data/bossBattle';
 import { tuneBossHp } from '../../data/bossTuning';
-import { ART, Boss, Hero, Impact, preloadArt } from './art';
+import { forgeBoss } from '../../data/bossForge';
+import { ART, Barrage, Boss, Hero, Impact, preloadArt } from './art';
+import BossList from './BossList';
+import BossForge from './BossForge';
 import './BossBattle.css';
 
 const EMPTY_RECORD = { attempts: 0, wins: 0, closest: 100, notes: [], loadout: null };
-const recordKey = character => `pbj-boss:${CONDUCTOR.id}:${character.id}`;
+const recordKey = (character, boss) => `pbj-boss:${boss.id}:${character.id}`;
+const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 
-function loadRecord(character) {
-  try { return { ...EMPTY_RECORD, ...JSON.parse(localStorage.getItem(recordKey(character))) }; } catch { return { ...EMPTY_RECORD }; }
+function loadRecord(character, boss) {
+  try { return { ...EMPTY_RECORD, ...JSON.parse(localStorage.getItem(recordKey(character, boss))) }; } catch { return { ...EMPTY_RECORD }; }
 }
-function saveRecord(character, record) {
-  try { localStorage.setItem(recordKey(character), JSON.stringify(record)); } catch { /* private mode: play on without records */ }
+function saveRecord(character, boss, record) {
+  try { localStorage.setItem(recordKey(character, boss), JSON.stringify(record)); } catch { /* private mode: play on without records */ }
 }
 
-/** The whole fight for one or more characters: choose, equip, battle, lose, repeat. */
-export default function BossBattle({ characters }) {
+/**
+ * The whole mode: choose or build a boss, choose a hero, equip, fight, lose, repeat.
+ * `store` saves player-made bosses: { list, save, remove, report }, all async.
+ */
+export default function BossBattle({ characters, store }) {
+  const [screen, setScreen] = useState({ name: 'bosses' }); // bosses | forge | fight
   const [characterId, setCharacterId] = useState(characters.length === 1 ? characters[0].id : null);
+  const [bosses, setBosses] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const character = characters.find(c => c.id === characterId);
 
+  useEffect(() => {
+    let live = true;
+    store.list().then(all => { if (live) setBosses(all); }, err => { if (live) { setBosses([]); setLoadError(err.message); } });
+    return () => { live = false; };
+  }, [store]);
+
+  const saved = (boss) => {
+    setBosses(prev => [boss, ...(prev ?? []).filter(b => b.id !== boss.id)]);
+    setScreen({ name: 'bosses' });
+  };
+  const remove = async (boss) => {
+    await store.remove(boss.id);
+    setBosses(prev => prev.filter(b => b.id !== boss.id));
+  };
+  // Changing a boss's guard or style changes its secrets, so what you had learned starts over.
+  const fight = boss => setScreen({ name: 'fight', saved: boss, boss: boss ? forgeBoss(boss.recipe, `${boss.id}-${boss.recipe.guard}-${boss.recipe.style}`) : CONDUCTOR });
+
+  if (screen.name === 'bosses') {
+    return (
+      <BossList
+        bosses={bosses} error={loadError} onFight={fight} onDelete={remove}
+        onMake={() => setScreen({ name: 'forge' })} onEdit={boss => setScreen({ name: 'forge', saved: boss, recipe: boss.recipe, isShared: boss.isShared })}
+      />
+    );
+  }
+  if (screen.name === 'forge') {
+    return (
+      <BossForge
+        saved={screen.saved} initial={screen.recipe} initialShared={screen.isShared} onSave={async draft => saved(await store.save(draft))} onCancel={() => setScreen({ name: 'bosses' })}
+        onTest={draft => setScreen({ name: 'fight', boss: forgeBoss(draft.recipe), back: { name: 'forge', saved: screen.saved, ...draft } })}
+      />
+    );
+  }
+
+  const leave = () => setScreen(screen.back ?? { name: 'bosses' });
+  const leaveLabel = screen.back ? 'Back to building' : 'Change boss';
   if (!character) {
     return (
       <div className="bb">
-        <h1 className="bb-title">Who faces him?</h1>
+        <h1 className="bb-title">Who faces {screen.boss.name}?</h1>
         <div className="bb-choices">
           {characters.map(c => (
             <button key={c.id} type="button" className="bb-window bb-pick-hero" onClick={() => setCharacterId(c.id)}>
@@ -36,33 +82,43 @@ export default function BossBattle({ characters }) {
             </button>
           ))}
         </div>
+        <button type="button" className="bb-link" onClick={leave}>{leaveLabel}</button>
       </div>
     );
   }
-  return <Fight key={character.id} character={character} onSwap={characters.length > 1 ? () => setCharacterId(null) : null} />;
+  return (
+    <Fight
+      key={character.id} character={character} boss={screen.boss} testing={Boolean(screen.back)} onLeave={leave} leaveLabel={leaveLabel}
+      onSwap={characters.length > 1 ? () => setCharacterId(null) : null}
+      onResult={bossWon => { if (screen.saved && !screen.saved.mine) store.report(screen.saved.id, bossWon).catch(() => {}); }}
+    />
+  );
 }
 
-function Fight({ character, onSwap }) {
-  const [record, setRecord] = useState(() => loadRecord(character));
+function Fight({ character, boss, testing, onSwap, onLeave, leaveLabel, onResult }) {
+  const [record, setRecord] = useState(() => (testing ? { ...EMPTY_RECORD } : loadRecord(character, boss)));
   const [battle, setBattle] = useState(null);
-  const bossHp = useMemo(() => tuneBossHp(character), [character]);
+  const bossHp = useMemo(() => tuneBossHp(character, boss), [character, boss]);
 
   const update = (change) => setRecord(prev => {
     const next = { ...prev, ...change(prev) };
-    saveRecord(character, next);
+    if (!testing) saveRecord(character, boss, next);
     return next;
   });
 
   const start = (loadout) => {
     update(r => ({ attempts: r.attempts + 1, loadout }));
-    setBattle({ first: createBattle(character, loadout, Math.random, { bossHp }), key: Date.now() });
+    setBattle({ first: createBattle(character, loadout, Math.random, { boss, bossHp }), key: Date.now() });
   };
 
-  const finish = (end) => update(r => ({
-    wins: r.wins + (end.status === 'won' ? 1 : 0),
-    closest: Math.min(r.closest, Math.ceil(end.boss.hp / end.boss.maxHp * 100)),
-    notes: [...new Set([...r.notes, ...end.notes])],
-  }));
+  const finish = (end) => {
+    onResult(end.status === 'lost');
+    update(r => ({
+      wins: r.wins + (end.status === 'won' ? 1 : 0),
+      closest: Math.min(r.closest, Math.ceil(end.boss.hp / end.boss.maxHp * 100)),
+      notes: [...new Set([...r.notes, ...end.notes])],
+    }));
+  };
 
   if (battle) {
     return (
@@ -72,11 +128,11 @@ function Fight({ character, onSwap }) {
       />
     );
   }
-  return <Equip character={character} record={record} onStart={start} onSwap={onSwap} />;
+  return <Equip character={character} boss={boss} record={record} onStart={start} onSwap={onSwap} onLeave={onLeave} leaveLabel={leaveLabel} />;
 }
 
 // ── Before the fight ────────────────────────────────────────────────────────
-function Equip({ character, record, onStart, onSwap }) {
+function Equip({ character, boss, record, onStart, onSwap, onLeave, leaveLabel }) {
   const options = useMemo(() => availableLoadout(character), [character]);
   const [picked, setPicked] = useState(() => {
     const keep = (key, allowed) => (record.loadout?.[key] ?? []).filter(x => allowed.includes(x));
@@ -116,38 +172,39 @@ function Equip({ character, record, onStart, onSwap }) {
 
   return (
     <div className="bb" ref={topRef}>
-      <h1 className="bb-title">{CONDUCTOR.name}</h1>
-      <p className="bb-lede">{CONDUCTOR.intro}</p>
+      <h1 className="bb-title">{boss.name}</h1>
+      <p className="bb-lede">{boss.intro}</p>
       <p className="bb-lede bb-lede--dim">
         {character.name} can carry two weapons and two items. Tap another one to swap it in. No running. Nothing that happens here changes your saved character.
       </p>
       <div className="bb-equip">
-        {group('weapons', 'Weapons', options.weapons.map(id => ({ id, art: ART[`icon-${id}`], name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}` })))}
-        {group('items', 'Items', options.items.map(id => ({ id, name: ITEMS[id].name, text: ITEMS[id].text })))}
+        {group('weapons', 'Weapons', options.weapons.map(id => ({ id, art: ART[`icon-${id}`], name: WEAPONS[id].name, text: `${WEAPONS[id].dice} ${WEAPONS[id].type}${WEAPONS[id].twoHanded ? ', two-handed' : WEAPONS[id].light ? ', light' : ''}` })))}
+        {group('items', 'Items', options.items.map(id => ({ id, name: itemInfo(id, boss).name, text: itemInfo(id, boss).text })))}
         {group('spells', 'Spells', options.spells.map(s => ({ id: s.name, name: s.name, text: `${s.rays ? `${s.rays} x ` : ''}${s.dice} ${s.type}, ${s.level ? `level ${s.level}` : 'cantrip'}` })))}
       </div>
       <p className="bb-lede bb-lede--dim">Class power: <strong>{POWERS[options.power].name}</strong>. {POWERS[options.power].text}</p>
       <div className="bb-row">
         <button type="button" className="bb-button bb-button--go" disabled={!ready} onClick={() => onStart(picked)}>
-          {record.attempts ? 'Face him again' : 'Face him'}
+          {`Face ${boss.words.him}${record.attempts ? ' again' : ''}`}
         </button>
         {onSwap && <button type="button" className="bb-button" onClick={onSwap}>Change character</button>}
+        <button type="button" className="bb-button" onClick={onLeave}>{leaveLabel}</button>
       </div>
-      {record.attempts > 0 && <Journal record={record} />}
+      {record.attempts > 0 && <Journal record={record} boss={boss} />}
     </div>
   );
 }
 
-function Journal({ record }) {
+function Journal({ record, boss }) {
   return (
     <section className="bb-window bb-journal">
       <h2>What you know</h2>
       <p>
         {record.attempts} {record.attempts === 1 ? 'attempt' : 'attempts'}, {record.wins} won.
-        {record.wins === 0 && record.closest < 100 && ` Closest: he had ${record.closest}% left.`}
+        {record.wins === 0 && record.closest < 100 && ` Closest: ${boss.words.he} had ${record.closest}% left.`}
       </p>
       <ul>
-        {Object.entries(NOTES).map(([id, text]) => (
+        {Object.entries(boss.notes).map(([id, text]) => (
           <li key={id} className={record.notes.includes(id) ? '' : 'bb-unknown'}>{record.notes.includes(id) ? text : '? ? ?'}</li>
         ))}
       </ul>
@@ -189,7 +246,8 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const event = state.events[Math.max(0, shown - 1)];
   const over = !playing && state.status !== 'player';
 
-  useEffect(preloadArt, []);
+  const topRef = useRef(null);
+  useEffect(() => { preloadArt(); topRef.current?.scrollIntoView?.({ block: 'start' }); }, []); // the Start button sits far down the page on phones
 
   // Play events one at a time, like the old games did.
   useEffect(() => {
@@ -229,7 +287,7 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
     buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length]?.focus();
   };
 
-  const { hero, boss } = state;
+  const { hero, boss, def } = state;
   // While events play, draw the scene as it was at that event, not as it ends up.
   const view = playing || over ? log[log.length - 1] : null;
   const heroHp = view ? view.heroHp : playing ? hero.maxHp : hero.hp;
@@ -243,17 +301,17 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
   const bossHp = view ? view.bossHp : playing ? boss.maxHp : boss.hp;
 
   return (
-    <div className="bb bb--fight">
+    <div className="bb bb--fight" ref={topRef}>
       <div className="bb-foe">
-        <strong>{CONDUCTOR.name}</strong>
+        <strong>{def.name}</strong>
         <span>HP <b>{bossHp}</b>/{boss.maxHp}</span>
         <div className="bb-foe__bar"><div style={{ width: `${bossHp / boss.maxHp * 100}%` }} /></div>
       </div>
       <div className={`bb-scene${active?.big ? ' bb-scene--quake' : ''}${dark ? ' bb-scene--dark' : ''}${raised ? ` bb-scene--${raised}` : ''}`} onClick={skip}>
-        <img className="bb-platform" src={ART.platform} alt="" />
+        <img className="bb-platform" src={ART[def.scene]} alt="" />
         <div className="bb-gloom" />
         <div className={`bb-boss${active?.kind === 'hit' ? ' bb-hit' : ''}${active?.kind === 'boss' ? ' bb-lunge' : ''}${view?.bossDown ? ' bb-boss--down' : ''}`}>
-          <Boss raised={raised} dark={dark} phase={phase} down={view?.bossDown} name={CONDUCTOR.name} />
+          <Boss look={def.look} raised={raised} dark={dark} phase={phase} down={view?.bossDown} name={def.name} />
           {active?.kind === 'hit' && <Impact key={`i${fresh}`} type={active.type} />}
           {active?.kind === 'hit' && <span key={fresh} className={`bb-pop${active.crit ? ' bb-pop--crit' : ''}`}>{active.amount}</span>}
         </div>
@@ -262,7 +320,8 @@ function Arena({ first, record, onFinish, onRetry, onEquip }) {
           {active?.kind === 'hurt' && <Impact key={`i${fresh}`} type={active.text.match(/(\w+) damage/)?.[1]} />}
           {(active?.kind === 'hurt' || active?.kind === 'heal') && <span key={fresh} className={`bb-pop bb-pop--${active.kind}`}>{active.amount}</span>}
         </div>
-        {active?.kind === 'boss' && active.text.startsWith('THE EXPRESS') && <img className="bb-train" src={ART.express} alt="" />}
+        {active?.move === 'express' && !def.look && <img className="bb-train" src={ART.express} alt="" />}
+        {active?.move && active.move !== 'punch' && def.look && <Barrage key={`b${fresh}`} type={active.type} big={active.move === 'express'} />}
       </div>
 
       <div className="bb-panels">
@@ -311,7 +370,7 @@ function Menu({ state, disabled, onChoose }) {
     { type: 'defend', name: 'Defend', text: 'Dodge until your next turn' },
     { type: 'study', name: 'Study', text: 'Spend the turn looking for a weakness' },
     { type: 'power', name: POWERS[hero.power].name + uses, text: POWERS[hero.power].text },
-    ...hero.items.map(id => ({ type: 'item', id, name: ITEMS[id].name, text: ITEMS[id].text })),
+    ...hero.items.map(id => ({ type: 'item', id, name: itemInfo(id, state.def).name, text: itemInfo(id, state.def).text })),
   ];
   return entries.map(e => (
     <button key={e.type + (e.id ?? '')} type="button" className="bb-command" disabled={disabled || !can(e.type, e.id)}
@@ -327,17 +386,17 @@ function Result({ state, record, onRetry, onEquip }) {
   const left = Math.ceil(state.boss.hp / state.boss.maxHp * 100);
   return (
     <div className="bb-result">
-      <h2 className={won ? 'bb-won' : 'bb-lost'}>{won ? 'You beat him' : 'You died'}</h2>
+      <h2 className={won ? 'bb-won' : 'bb-lost'}>{won ? `You beat ${state.def.words.him}` : 'You died'}</h2>
       <p>
         {won
           ? `${state.round} rounds, on attempt ${record.attempts}.`
-          : `${state.lastHit} killed you in round ${state.round}. He had ${state.boss.hp} of ${state.boss.maxHp} HP left (${left}%).`}
+          : `${state.lastHit} killed you in round ${state.round}. ${capital(state.def.words.he)} had ${state.boss.hp} of ${state.boss.maxHp} HP left (${left}%).`}
       </p>
       <div className="bb-row">
         <button type="button" className="bb-button bb-button--go" onClick={onRetry}>Again</button>
         <button type="button" className="bb-button" onClick={onEquip}>Change gear</button>
       </div>
-      <Journal record={record} />
+      <Journal record={record} boss={state.def} />
     </div>
   );
 }

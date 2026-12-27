@@ -52,6 +52,7 @@ model User {
   campaignsDM       Campaign[]            @relation("CampaignDM")
   joinRequests      CampaignJoinRequest[]
   subscriptions     Subscriber[]
+  bosses            Boss[]
 }
 
 model Subscriber {
@@ -107,6 +108,22 @@ model CampaignJoinRequest {
   @@unique([campaignId, userId])
   @@index([campaignId])
   @@index([userId])
+}
+
+// A player-made boss for Boss Battle. `recipe` is checked by server/bossRecipe.js.
+model Boss {
+  id          String   @id @default(cuid())
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  recipe      Json
+  isShared    Boolean  @default(false)
+  fights      Int      @default(0) // finished fights by other players
+  kills       Int      @default(0) // how many of those the boss won
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdById])
+  @@index([isShared, createdAt])
 }
 
 model Setting {
