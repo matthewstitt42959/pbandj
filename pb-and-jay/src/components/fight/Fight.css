@@ -49,7 +49,9 @@
 .fight-turn select, .fight-turn textarea { width: 100%; min-width: 0; font: inherit; font-size: 16px; color: #e8e6f0; background: #1a1a28; border: 1px solid rgba(120, 192, 224, 0.3); border-radius: 6px; padding: 0.45rem 0.55rem; box-sizing: border-box; }
 .fight-turn select { min-height: 42px; }
 .fight-turn textarea { resize: vertical; min-height: 42px; }
-.fight-turn textarea:focus, .fight-turn textarea:not(:placeholder-shown) { min-height: 76px; }
+.fight-turn__go { display: flex; gap: 0.5rem; }
+.fight-turn__go .btn--primary { flex: 1; }
+.fight-tag, .fight-read { display: none; }
 .composer-dock[hidden] { display: none; }
 .fight-turn .btn { min-height: 44px; }
 .fight-check { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.82rem; line-height: 1.35; color: #c9cde0; cursor: pointer; }
@@ -87,17 +89,45 @@
   .gameboard-page--fight .log-window { flex: none; height: calc(100vh - 640px); min-height: 220px; }
 }
 @media (max-width: 768px) {
-  .gameboard-page--fight .gameboard-header__scene, .gameboard-page--fight .gameboard-banner, .gameboard-page--fight .encounter-log > h3 { display: none; }
-  .gameboard-page--fight .gameboard-header { display: none; }
-  .gameboard-page--fight .encounter-log { padding-top: 0.5rem; }
-  .gameboard-page--fight .log-window { height: calc(100dvh - 610px); max-height: none; min-height: 150px; margin-bottom: 0.4rem; }
-  .gameboard-page--fight .log-entry { margin-bottom: 0.5rem; padding: 0.5rem 0.7rem; }
-  .gameboard-page--fight .composer-dock { background: #252535; }
   .fight-cards { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.35rem; }
   .fight-cards ul:last-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
   .fight-card { padding: 0.15rem 0.4rem 0.25rem; font-size: 0.74rem; }
   .fight-bar { margin-bottom: 0.3rem; }
   .fight-bar .btn { min-height: 34px; }
-  .fight-turn { gap: 0.35rem; padding-top: 0.4rem; }
+  .fight-turn { gap: 0.35rem; padding-top: 0.45rem; }
 
+  /* A running fight is one screen: picture, party, log, controls. The log gets whatever the rest leaves. */
+  .gameboard-page--fight { margin: -1rem; padding-bottom: 0; } /* undo the page's own padding: use the whole phone */
+  .gameboard-page--fight .gameboard-header, .gameboard-page--fight .gameboard-banner { display: none; }
+  .gameboard-page--fight .encounter-log { height: calc(100dvh - 53px); min-height: 440px; padding: 0.4rem 0.6rem 0; border-top: 0; box-sizing: border-box; }
+  .gameboard-page--fight .log-window { flex: 1 1 0; height: auto; min-height: 90px; margin: 0; padding: 0.35rem 0.1rem; }
+  .gameboard-page--fight .composer-dock { position: relative; bottom: auto; flex: none; padding-bottom: 0.5rem; }
+  .gameboard-page--fight .fight { margin-bottom: 0.2rem; }
+  .gameboard-page--fight .fight-scene { --px: clamp(0.62px, calc(100dvh / 790), 1px); max-width: none; }
+
+  /* Monsters carry their own HP, so only the party needs cards: one row of them */
+  .gameboard-page--fight .fight-cards { display: block; }
+  .gameboard-page--fight .fight-cards ul:first-child { display: none; }
+  .gameboard-page--fight .fight-cards ul:last-child { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .gameboard-page--fight .fight-card { display: block; font-size: 0.78rem; line-height: 1.3; }
+  .gameboard-page--fight .fight-card__name, .gameboard-page--fight .fight-card__hp, .gameboard-page--fight .fight-card__note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gameboard-page--fight .fight-card__bar { display: block; margin-top: 2px; }
+  .gameboard-page--fight .fight-tag { display: block; position: absolute; left: 50%; top: -9px; transform: translateX(-50%); padding: 0 5px 3px; border-radius: 4px; font: 600 12px/1.35 system-ui, sans-serif; color: #fff; white-space: nowrap; background: linear-gradient(90deg, var(--bar) var(--share), rgba(255, 255, 255, 0.25) 0) bottom / 100% 3px no-repeat, rgba(8, 12, 32, 0.82); }
+  .gameboard-page--fight .fight-tag b { color: #ffd866; }
+  .gameboard-page--fight .fight-foe--aim .fight-tag { outline: 2px solid #ffd866; }
+  .gameboard-page--fight .fight-foe--aim::after { content: none; }
+
+  /* The log reads as plain text, not a stack of boxes */
+  .gameboard-page--fight .log-entry { margin: 0 0 0.8rem; padding: 0 0 0 0.6rem; border-radius: 0; background: none; }
+  .gameboard-page--fight .log-entry__header { margin-bottom: 0.1rem; }
+  .gameboard-page--fight .log-entry__meta, .gameboard-page--fight .log-entry__body p:empty { display: none; }
+  .gameboard-page--fight .log-entry__body p { font-size: 1rem; line-height: 1.45; margin-bottom: 0.3rem; color: #f1eff8; }
+  .gameboard-page--fight .log-entry__body .log-roll { font-size: 0.88rem; color: #b9bfd6; }
+
+  .gameboard-page--fight .fight-card__turn, .fight-check__more { display: none; }
+  .mobile-tab-bar--away { display: none; }
+  .gameboard-page--fight .fight-turn__who { padding-right: 6rem; min-height: 1.6rem; }
+  .fight-read { display: block; position: absolute; z-index: 1; right: 0; top: 0.3rem; min-height: 32px; }
+  .gameboard-page--reading .fight, .gameboard-page--reading .fight-turn, .gameboard-page--reading .post-composer { display: none; }
+  .fight-read--on { position: static; width: 100%; min-height: 44px; margin-top: 0.4rem; }
 }

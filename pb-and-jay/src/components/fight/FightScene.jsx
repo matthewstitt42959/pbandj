@@ -16,14 +16,16 @@ function status(u) {
   return [u.heldBy && 'held', u.inked > 0 && 'in ink', u.dodging && 'defending', u.raging && 'raging', u.hidden && 'hidden', u.temp > 0 && `+${u.temp} ward`].filter(Boolean).join(', ');
 }
 
+const barColour = share => (share > 0.5 ? '#6fcf7c' : share > 0.25 ? '#f0b73e' : '#e2513a');
+
 function Card({ unit, turn }) {
   const note = status(unit);
   const share = unit.hp / unit.maxHp;
   return (
     <li className={`fight-card${turn ? ' fight-card--turn' : ''}${unit.hp <= 0 ? ' fight-card--out' : ''}`}>
-      <span className="fight-card__name">{turn && <span aria-label="Taking a turn">▶ </span>}{unit.name.replace(/ \d+$/, '')}</span>
+      <span className="fight-card__name">{turn && <span className="fight-card__turn" aria-label="Taking a turn">▶ </span>}{unit.name.replace(/ \d+$/, '')}</span>
       <span className="fight-card__hp">{/ \d+$/.test(unit.name) && <b>#{unit.name.match(/\d+$/)[0]} </b>}{unit.hp}/{unit.maxHp}</span>
-      <span className="fight-card__bar"><span style={{ width: `${share * 100}%`, background: share > 0.5 ? '#6fcf7c' : share > 0.25 ? '#f0b73e' : '#e2513a' }} /></span>
+      <span className="fight-card__bar"><span style={{ width: `${share * 100}%`, background: barColour(share) }} /></span>
       {note && <span className="fight-card__note">{note}</span>}
     </li>
   );
@@ -70,6 +72,7 @@ export default function FightScene({ fight, target, onAim, onStop }) {
           return (
             <button key={m.id} type="button" className={`fight-foe${m.hp <= 0 ? ' fight-foe--gone' : ''}${target === m.id && foes.length > 1 ? ' fight-foe--aim' : ''}${m.inked > 0 ? ' fight-foe--ink' : ''}${hit(m)}`} style={place} disabled={m.hp <= 0 || !onAim} onClick={() => onAim?.(m.id)} aria-label={`${m.name}, ${m.hp} of ${m.maxHp} HP`}>
               <Foe def={MONSTERS[m.def]} />
+              {m.hp > 0 && <span className="fight-tag" style={{ '--share': `${(m.hp / m.maxHp) * 100}%`, '--bar': barColour(m.hp / m.maxHp) }}>{foes.length > 1 && <b>#{i + 1}</b>} {m.hp}</span>}
               {pop(m)}
             </button>
           );

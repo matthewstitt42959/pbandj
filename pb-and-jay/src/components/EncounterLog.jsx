@@ -105,7 +105,7 @@ function PostEntry({ post, canEdit, onEdit, onDelete }) {
   );
 }
 
-const EncounterLog = ({ posts, isLoading, postsReady, postsFetchError, isDm, onEdit, onDelete }) => {
+const EncounterLog = ({ posts, isLoading, postsReady, postsFetchError, isDm, onEdit, onDelete, follow = false }) => {
   const bottomRef = useRef(null);
   const logRef = useRef(null);
   const userScrolledUp = useRef(false);
@@ -130,23 +130,39 @@ const EncounterLog = ({ posts, isLoading, postsReady, postsFetchError, isDm, onE
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
   };
 
-  // Covers both the initial mount (scroll to the newest post once posts load) and any
-  // later arrival — a manual scroll-up is respected either way. Nothing else should force
+  const shown = useRef({ first: undefined, count: 0 });
+  const startOfNews = useRef(null); // the post to keep at the top; null keeps the end in view
+  const settle = (smooth) => {
+    const el = logRef.current;
+    const post = el && startOfNews.current !== null && el.querySelectorAll(':scope > .log-entry')[startOfNews.current];
+    if (!post) return scrollToBottom(smooth);
+    const top = el.scrollTop + post.getBoundingClientRect().top - el.getBoundingClientRect().top - 4;
+    return el.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' });
+  };
+
+  // Opens at the newest post. Later arrivals scroll to where the new part STARTS, so a whole
+  // round of a fight reads from the top down. A manual scroll-up is respected, except in a
+  // fight (`follow`), where the reader has just taken a turn and wants its result. Nothing else should force
   // a scroll reset: the log stays mounted across mobile tab switches (mobile-hidden is
   // CSS-only), so a reading position set before switching away is preserved automatically.
   useEffect(() => {
-    if (!userScrolledUp.current) {
-      scrollToBottom(true);
-    }
-  }, [posts, isLoading]);
+    const { first, count } = shown.current;
+    const same = count > 0 && posts[0]?.id === first;
+    shown.current = { first: posts[0]?.id, count: posts.length };
+    if (same && posts.length === count && !isLoading) return;
+    if (userScrolledUp.current && !(follow && same)) return;
+    userScrolledUp.current = false;
+    startOfNews.current = same && posts.length > count ? count : null;
+    settle(true);
+  }, [posts, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The log shrinks when a fight opens above it; stay on the newest post.
+  // The log changes size when a fight opens or its controls do; keep the same place in view.
   useEffect(() => {
     if (!window.ResizeObserver || !logRef.current) return undefined;
-    const watch = new ResizeObserver(() => { if (!userScrolledUp.current) scrollToBottom(false); });
+    const watch = new ResizeObserver(() => { if (!userScrolledUp.current) settle(false); });
     watch.observe(logRef.current);
     return () => watch.disconnect();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="log-window" ref={logRef} onScroll={handleScroll}>

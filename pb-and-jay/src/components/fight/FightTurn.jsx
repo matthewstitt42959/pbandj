@@ -19,10 +19,11 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
   const [useBonus, setUseBonus] = useState(false);
   const [bonusFor, setBonusFor] = useState('');
   const [words, setWords] = useState('');
+  const [talking, setTalking] = useState(false);
 
   const action = actions.find(a => key(a) === choice) ?? actions[0];
   const group = type => actions.filter(a => a.type === type);
-  const name = id => { const u = state.units[id]; const n = u.kind === 'monster' && u.name.match(/^(.*) (\d+)$/); if (n) return `#${n[2]} ${n[1]} (${u.hp}/${u.maxHp})`; return `${u.id === h.id ? 'Yourself' : u.name} (${u.hp}/${u.maxHp})`; };
+  const name = id => { const u = state.units[id]; const n = u.kind === 'monster' && u.name.match(/^(.*) (\d+)$/); if (n) return `#${n[2]} (${u.hp}/${u.maxHp} HP)`; return `${u.id === h.id ? 'Yourself' : u.name} (${u.hp}/${u.maxHp})`; };
   const spell = action.type === 'spell' ? h.spells.find(s => s.name === action.id) : null;
   const about = {
     attack: () => { const w = WEAPONS[action.id]; return `${w.dice} ${w.type}${h.attacks > 1 ? `, ${h.attacks} attacks` : ''}`; },
@@ -38,7 +39,7 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
   const go = async e => {
     e.preventDefault();
     const sent = await send('/turn', { version: fight.version, action: { type: action.type, id: action.id, target: aimed }, ...(bonus && useBonus && { bonus: { target: bonusTarget } }), words });
-    if (sent) { setWords(''); setUseBonus(false); }
+    if (sent) { setWords(''); setTalking(false); setUseBonus(false); }
   };
 
   return (
@@ -63,13 +64,16 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
       <p className="fight-turn__about">{about}{spell?.level > 0 && slots && ` (left: ${slots})`}</p>
       {bonus && (
         <div className="fight-turn__row fight-turn__bonus">
-          <label className="fight-check"><input type="checkbox" checked={useBonus} onChange={e => setUseBonus(e.target.checked)} /> <span><b>{bonus.name}</b> {bonus.text}</span></label>
+          <label className="fight-check"><input type="checkbox" checked={useBonus} onChange={e => setUseBonus(e.target.checked)} /> <span><b>{bonus.name}</b> <span className={useBonus ? undefined : 'fight-check__more'}>{bonus.text}</span></span></label>
           {useBonus && bonus.targets.length > 1 && <select aria-label={`Who gets ${bonus.name}`} value={bonusTarget} onChange={e => setBonusFor(e.target.value)}>{bonus.targets.map(id => <option key={id} value={id}>{name(id)}</option>)}</select>}
         </div>
       )}
-      <textarea rows={1} maxLength={1500} value={words} onChange={e => setWords(e.target.value)} aria-label="What you say or do, in character" placeholder="Say or do it in character (optional)" />
+      {talking && <textarea autoFocus rows={2} maxLength={1500} value={words} onChange={e => setWords(e.target.value)} aria-label="What you say or do, in character" placeholder="Say or do it in character" />}
       {error && <p className="fight-error" role="alert">{error}</p>}
-      <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? 'Rolling…' : 'Take your turn'}</button>
+      <div className="fight-turn__go">
+        <button type="button" className="btn btn--ghost" aria-expanded={talking} onClick={() => { if (talking) setWords(''); setTalking(t => !t); }}>{talking ? 'Never mind' : '💬 Say it'}</button>
+        <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? 'Rolling…' : 'Take your turn'}</button>
+      </div>
     </form>
   );
 }

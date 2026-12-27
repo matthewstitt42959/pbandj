@@ -142,7 +142,11 @@ const GameBoard = () => {
   }, [campaign?.id, user?.id, fight.fight?.id, fight.fight?.status, rests]);
   const [fightOpen, setFightOpen] = useState(false);
   const [aim, setAim] = useState(null);
+  const [reading, setReading] = useState(false); // phones: the log takes over the battle screen
+  useEffect(() => { if (!fighting) setReading(false); }, [fighting]);
   const [hiddenFight, setHiddenFight] = useState(null); // a finished fight the player has put away
+
+  const myTurn = fighting && fight.may.act;
 
   // The character that belongs to the current viewer (for posting)
   const myCharacter = characters.find(c => c.isOwn) ?? null;
@@ -261,7 +265,7 @@ const GameBoard = () => {
 
   return (
     <>
-    <div className={`gameboard-page${fighting ? ' gameboard-page--fight' : ''}`}>
+    <div className={`gameboard-page${fighting ? ' gameboard-page--fight' : ''}${fighting && reading ? ' gameboard-page--reading' : ''}`}>
       <header className="gameboard-header">
         <div>
           <h1 className="gameboard-header__title">{campaign.name}</h1>
@@ -325,7 +329,7 @@ const GameBoard = () => {
         </p>
       )}
 
-      <nav className="mobile-tab-bar">
+      <nav className={`mobile-tab-bar${fighting && mobileTab === 'log' ? ' mobile-tab-bar--away' : ''}`}>
         <button
           className={`mobile-tab-bar__btn ${mobileTab === 'log' ? 'active' : ''}`}
           onClick={() => handleMobileTab('log')}
@@ -408,14 +412,14 @@ const GameBoard = () => {
               )}
             </>
           )}
-          <EncounterLog posts={posts} isLoading={isLoadingDM} postsReady={postsReady} postsFetchError={postsFetchError} isDm={isDm} onEdit={editPost} onDelete={deletePost} />
+          <EncounterLog follow={fighting} posts={posts} isLoading={isLoadingDM} postsReady={postsReady} postsFetchError={postsFetchError} isDm={isDm} onEdit={editPost} onDelete={deletePost} />
 
           {fight.may.start && !fighting && (fightOpen
             ? <FightStart campaignId={campaign.id} busy={fight.busy} error={fight.error} send={fight.send} onClose={() => setFightOpen(false)} />
             : <div className="fight-bar"><button type="button" className="btn btn--ghost" onClick={() => setFightOpen(true)}>⚔ Start a fight</button></div>
           )}
 
-          {isDm && myCharacter && (
+          {isDm && myCharacter && !myTurn && (
             <div className="post-as-toggle">
               <button
                 type="button"
@@ -436,7 +440,7 @@ const GameBoard = () => {
 
           {/* DM tools render above the composer dock (not after it) so they scroll normally
               in the page flow instead of being covered by the sticky composer on mobile. */}
-          {isDm && postAs === 'dm' && (
+          {isDm && postAs === 'dm' && !myTurn && (
             <>
               {isAiCampaign && playMode === 'ai' && (
                 <DmAssist
@@ -528,11 +532,16 @@ const GameBoard = () => {
               the bottom of the viewport (see .composer-dock) instead of relying on the post
               list scrolling out of the way to reveal them. */}
           <div className="composer-dock" hidden={fightOpen && !fighting}>
+            {fighting && (
+              <button type="button" className={`btn btn--ghost btn--xs fight-read${reading ? ' fight-read--on' : ''}`} onClick={() => setReading(r => !r)}>
+                {reading ? 'Back to the fight' : 'Read log'}
+              </button>
+            )}
             {fighting && (fight.may.act
               ? <YourTurn key={fight.fight.id} {...fight} target={aim} onAim={setAim} />
               : <Waiting {...fight} />
             )}
-            {(myCharacter || isDm) && !(fighting && fight.may.act && postAs !== 'dm') && (
+            {(myCharacter || isDm) && !myTurn && (
               <PostComposer
                 authorName={postAs === 'dm' ? 'DM' : myCharacter?.name}
                 appendText={postAs === 'character'
