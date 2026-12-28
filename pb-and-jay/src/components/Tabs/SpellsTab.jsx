@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { describeSpells } from '../../utils/spellBook';
+import { spellUse } from '../../utils/spellPicks';
 import './CharacterTabs.css';
 
 /** The character's spells. Tap one to read what it does. */
@@ -29,7 +30,7 @@ const SpellsTab = ({ character }) => {
   return (
     <div className="tab-panel">
       <h4>Spells &amp; Abilities</h4>
-      <p className="spells-tab-hint">{groups.length ? 'Tap a spell to read what it does. Change your list on your Character Sheet.' : 'Manage your spell list on your Character Sheet.'}</p>
+      <p className="spells-tab-hint">{groups.length ? 'Tap a spell to read what it does. Change the list under Party, Pick spells.' : 'Manage your spell list on your Character Sheet.'}</p>
       {groups.length === 0 && <p className="empty-state">No spells added yet — visit your Character Sheet to pick spells.</p>}
       {groups.map(([level, spells]) => (
         <div key={level} className="spells-level-group">
@@ -47,6 +48,7 @@ const SpellsTab = ({ character }) => {
                   {spell.notes && <p className="spell-row-notes">{spell.notes}</p>}
                   {shown && (
                     <div className="spell-row-desc">
+                      {spell.description && <p className="spell-row-facts">{spellUse(spell) === 'fight' ? '⚔ Works in fights' : '💬 Story only'}</p>}
                       {facts && <p className="spell-row-facts">{facts}</p>}
                       <p>{spell.description || (book === null ? 'Loading…' : 'No description for this one in the Spellbook.')}</p>
                     </div>

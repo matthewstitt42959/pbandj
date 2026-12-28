@@ -12,6 +12,7 @@ function describeCharacter(c) {
 
   const extras = [
     c.feats?.length ? `Feats: ${c.feats.join(', ')}` : null,
+    c.spells?.length ? `Spells: ${c.spells.map(s => s?.name ?? s).join(', ')}` : null,
     c.backstory ? `Backstory: ${c.backstory}` : null,
   ].filter(Boolean).join(' | ');
 
@@ -60,6 +61,8 @@ Never change who was hit, hurt, killed or saved, and never invent extra attacks 
 ` : ''}
 RECENT POSTS:
 ${recentPosts || 'Game just started.'}
+
+**Spells in the story:** each character knows only the spells listed for them. When someone casts one they know outside a fight, it does what the Spellbook says: a spell that opens locks opens the lock. If they don't know it, it fizzles.
 
 ## The World: Teraphobia
 

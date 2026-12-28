@@ -273,8 +273,9 @@ app.post('/api/player/respond', requireAiAuth, requireAuth, requireAiQuota(prism
   const { character, campaign, posts, characters, worldFacts } = req.body;
 
   try {
+    const book = character?.spells?.length ? readSpells(await prisma.wikiEntry.findMany({ where: { category: 'Spells' } })) : [];
     const { raw } = await provider.generateDMResponse({
-      systemPrompt: buildPlayerPrompt({ character, campaign, posts, characters, worldFacts }),
+      systemPrompt: buildPlayerPrompt({ character, campaign, posts, characters, worldFacts, book }),
       userPrompt: `It is ${character.name}'s turn. What does ${character.name} do or say?`,
     });
 

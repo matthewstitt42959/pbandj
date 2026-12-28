@@ -1336,3 +1336,9 @@
   margin-top: 0.5rem;
   color: #ff8a80;
 }
+
+.party-setup-open {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1rem;
+}

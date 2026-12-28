@@ -19,6 +19,8 @@ import QuestBar from '../components/stash/QuestBar';
 import Shop from '../components/stash/Shop';
 import { useStash } from '../components/stash/useStash';
 import Sleep from '../components/Sleep';
+import PartySetup from '../components/PartySetup';
+import { picksLeft } from '../utils/spellPicks';
 import LevelUp from '../components/LevelUp';
 import FightScene from '../components/fight/FightScene';
 import FightStart from '../components/fight/FightStart';
@@ -146,6 +148,8 @@ const GameBoard = () => {
       .catch(() => {});
   }, [campaign?.id, user?.id, fight.fight?.id, fight.fight?.status, rests]);
   const party = useStash(user && (isAiCampaign || isDm) ? campaign?.id : null, `${fight.fight?.id}:${fight.fight?.status}:${rests}`, () => { refreshPosts(); setRests(n => n + 1); });
+  const [picking, setPicking] = useState(false);
+  const toPick = characters.reduce((n, c) => n + picksLeft(c), 0);
   const [shopOpen, setShopOpen] = useState(false);
   const [fightOpen, setFightOpen] = useState(false);
   const [aim, setAim] = useState(null);
@@ -357,7 +361,11 @@ const GameBoard = () => {
             </div>
           ))}
 
-          {(isAiCampaign || isDm) && !fighting && characters.length > 0 && <LevelUp key={campaign.id} campaignId={campaign.id} me={myCharacter} onDone={() => { levelUpParty(); setRests(n => n + 1); }} />}
+          {isAiCampaign && !fighting && characters.length > 0 && (
+            <button type="button" className={`btn ${toPick ? 'btn--primary' : 'btn--ghost'} party-setup-open`} onClick={() => setPicking(true)}>📖 Pick spells{toPick > 0 && ` (${toPick} to choose)`}</button>
+          )}
+          {picking && !fighting && <PartySetup campaignId={campaign.id} onClose={() => setPicking(false)} onSaved={() => setRests(n => n + 1)} />}
+          {(isAiCampaign || isDm) && !fighting && characters.length > 0 && <LevelUp key={campaign.id} campaignId={campaign.id} onDone={() => { levelUpParty(); setRests(n => n + 1); }} />}
 
           <DiceRoller onRollResult={handleDiceRoll} />
         </aside>

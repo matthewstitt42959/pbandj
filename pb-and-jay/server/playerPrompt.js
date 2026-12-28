@@ -14,7 +14,13 @@ function possessiveOf(pronouns) {
   return POSSESSIVE[pronouns] ?? 'their';
 }
 
-export function buildPlayerPrompt({ character, campaign, posts, characters, worldFacts }) {
+/** A character's spells with a line on what each does, from the Spellbook. */
+function spellLines(names, book) {
+  const pages = new Map(book.map(s => [s.name, s.description ?? '']));
+  return names.map(n => (pages.get(n) ? `\n- ${n}: ${pages.get(n).split(/(?<=[.!?])\s/)[0].slice(0, 160)}` : `\n- ${n}`)).join('');
+}
+
+export function buildPlayerPrompt({ character, campaign, posts, characters, worldFacts, book = [] }) {
   const recentPosts = posts
     .slice(-12)
     .map((p) => `[${p.author}] ${p.content}`)
@@ -50,7 +56,7 @@ STR ${fmt(str.score, str.modifier)} | DEX ${fmt(dex.score, dex.modifier)} | CON 
 Skilled at: ${proficientSkills.join(', ') || 'nothing specific'}
 Feats: ${character.feats?.join(', ') || 'none'}
 Inventory: ${character.inventory.join(', ') || 'nothing notable'}
-Spells: ${character.spells.join(', ') || 'none'}
+Spells (you know only these; use one when it truly helps): ${spellLines(character.spells, book) || 'none'}
 Conditions: ${character.conditions.join(', ') || 'none'}
 ${character.backstory ? `Backstory: ${character.backstory}` : ''}
 
