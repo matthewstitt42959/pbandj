@@ -10,14 +10,14 @@ function verdict(p) {
   return { word, text: `You'd win about ${p >= 0.995 ? 'every time' : p < 0.01 ? 'never' : `${Math.max(1, Math.round(p * 100))} times in 100`}` };
 }
 
-export default function FightStart({ campaignId, busy, error, send, onClose }) {
+export default function FightStart({ solo, campaignId, busy, error, send, onClose }) {
   const { authFetch } = useAuth();
   const [party, setParty] = useState(null);
   const [failed, setFailed] = useState(false);
   const [monster, setMonster] = useState('giantOctopus');
   const [chosen, setChosen] = useState(false);
   const [count, setCount] = useState(1);
-  const [rested, setRested] = useState(true);
+  const [rested, setRested] = useState(!solo); // alone, HP carries over from fight to fight; sleeping is what heals
   const [odds, setOdds] = useState({});
 
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function FightStart({ campaignId, busy, error, send, onClose }) {
   return (
     <div className="fight-start">
       <div className="fight-start__head"><h4>Pick a fight</h4><button type="button" className="btn btn--ghost btn--xs" onClick={onClose}>Close</button></div>
-      <p className="fight-start__party">{failed ? 'Your party could not be loaded. Check your connection and open this again.' : !party ? 'Gathering the party…' : party.characters.length ? <>Fighting: {party.characters.map(c => `${c.name} (level ${c.level})`).join(', ')}</> : 'Nobody is in this campaign yet.'}</p>
+      <p className="fight-start__party">{failed ? 'Your party could not be loaded. Check your connection and open this again.' : !party ? 'Gathering the party…' : party.characters.length ? <>Fighting: {party.characters.filter(c => rested || c.hp > 0).map(c => `${c.name} (${rested ? `level ${c.level}` : `${c.hp}/${c.maxHp} HP`})`).join(', ') || 'nobody is standing'}{solo && party.characters.some(c => c.hp < c.maxHp) && '. Sleep first if you want everyone fresh.'}</> : 'Nobody is in this campaign yet.'}</p>
       {[['On land', false], ['In the water', true]].map(([title, sea]) => <div key={title}>
       <h5>{title}</h5>
       <ul className="fight-start__list">
@@ -76,7 +76,7 @@ export default function FightStart({ campaignId, busy, error, send, onClose }) {
           <b aria-live="polite">{count}</b>
           <button type="button" className="btn btn--ghost" aria-label="One more" disabled={count >= def.most} onClick={() => setCount(count + 1)}>+</button>
         </span>
-        <label className="fight-check"><input type="checkbox" checked={rested} onChange={e => setRested(e.target.checked)} /> <span>The party is rested (full HP)</span></label>
+        {!solo && <label className="fight-check"><input type="checkbox" checked={rested} onChange={e => setRested(e.target.checked)} /> <span>The party is rested (full HP)</span></label>}
       </div>
       <p className="fight-start__odds" aria-live="polite">{chance === undefined ? (party?.characters.length ? 'Working out your odds…' : '') : <><b>{verdict(chance).word}.</b> {verdict(chance).text}, if everyone fights sensibly.</>}</p>
       {error && <p className="fight-error" role="alert">{error}</p>}

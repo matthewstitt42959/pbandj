@@ -119,12 +119,13 @@ export function fightRoutes(prisma) {
 
   router.post('/', route(async (req, res, campaign, may) => {
     if (!may.start) return res.status(403).json({ error: 'Only the DM can start a fight in this campaign.' });
-    const { monster, count: asked, rested = true, place, told } = req.body ?? {};
+    const { monster, count: asked, place, told } = req.body ?? {};
+    const rested = !campaign.isAiGame && (req.body?.rested ?? true); // in a solo game damage stays until the party sleeps
     const fair = asked === undefined; // the story started it, so make it tense but winnable
     if (typeof monster !== 'string' || !Object.hasOwn(MONSTERS, monster) || (!fair && (!Number.isInteger(asked) || asked < 1 || asked > MONSTERS[monster].most))) return res.status(400).json({ error: 'Pick a monster from the list.' });
     if (!campaign.characters.length) return res.status(400).json({ error: 'Nobody is in this campaign to fight.' });
     if (campaign.characters.length > MAX_PARTY) return res.status(400).json({ error: `A fight fits ${MAX_PARTY} characters.` });
-    if (rested !== true && !campaign.characters.some(c => c.hp > 0)) return res.status(400).json({ error: 'Everyone is down. Let the party rest first.' });
+    if (rested !== true && !campaign.characters.some(c => c.hp > 0)) return res.status(400).json({ error: 'Everyone is down. Get someone back on their feet first.' });
     const spellbook = await prisma.wikiEntry.findMany({ where: { category: 'Spells' } }).then(readSpells);
     const label = typeof req.body.label === 'string' ? req.body.label.replace(/[^\p{L}\p{N} '’-]/gu, '').trim().slice(0, 40) : '';
     const stash = await readStash(prisma, campaign.id);

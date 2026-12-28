@@ -1,0 +1,16 @@
+.party-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.35rem; list-style: none; margin: 0 0 0.4rem; padding: 0; }
+.party-strip li { min-width: 0; padding: 0.25rem 0.4rem; background: #1a1a28; border-radius: 6px; font-size: 0.74rem; color: #c9cde0; }
+.party-strip li.is-dead { opacity: 0.65; }
+.party-strip li b, .party-strip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-strip b { font-weight: 600; color: #e8e6f0; }
+.party-strip small { font-size: 0.68rem; }
+.hp-line { display: block; height: 4px; margin: 3px 0; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.hp-line i { display: block; height: 100%; background: #6fcf7c; }
+.hp-line--mid i { background: #f0b73e; }
+.hp-line--low i { background: #e2513a; }
+.hp-word--ok { color: #9aa0b8; }
+.hp-word--mid { color: #f0b73e; }
+.hp-word--low { color: #ff8a80; }
+.character-hp .hp-line { flex: 0 0 calc(100% - 2.2rem); }
+/* The sidebar already shows this on a wide screen. */
+@media (min-width: 769px) { .party-strip { display: none; } }

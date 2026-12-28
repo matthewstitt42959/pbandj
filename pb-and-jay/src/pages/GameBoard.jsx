@@ -20,6 +20,7 @@ import { SEEK_TRADER } from '../data/shop';
 import Shop from '../components/stash/Shop';
 import { useStash } from '../components/stash/useStash';
 import Sleep from '../components/Sleep';
+import PartyStrip, { HpBar, condition } from '../components/PartyStrip';
 import PartySetup from '../components/PartySetup';
 import { picksLeft } from '../utils/spellPicks';
 import LevelUp from '../components/LevelUp';
@@ -77,7 +78,8 @@ function PartyMemberHp({ char, isDm, onApplyDelta }) {
 
   return (
     <div className="character-hp">
-      <span className="character-hp__val">{hp.current}/{hp.max} HP</span>
+      <span className="character-hp__val">{hp.current}/{hp.max} HP · {condition(hp)}</span>
+      <HpBar hp={hp} />
       {isDm && char.dbId && (
         <span className="character-hp__adjust">
           <input
@@ -159,6 +161,9 @@ const GameBoard = () => {
   const [hiddenFight, setHiddenFight] = useState(null); // a finished fight the player has put away
 
   const myTurn = fighting && fight.may.act;
+  /** A character with the HP they have in the fight that is going on. */
+  const live = char => { const u = fighting && fight.fight.state.units[char?.dbId]; return u ? { ...char, hp: { current: u.hp, max: u.maxHp } } : char; };
+  const showsFight = Boolean(fight.fight) && (fighting || (hiddenFight !== fight.fight.id && Date.now() - new Date(fight.fight.turnAt).getTime() < FIGHT_SHOWN_FOR));
 
   // The character that belongs to the current viewer (for posting)
   const myCharacter = characters.find(c => c.isOwn) ?? null;
@@ -366,7 +371,7 @@ const GameBoard = () => {
                 >✎</Link>
               )}
               <PartyMemberHp
-                char={fighting && fight.fight.state.units[char.dbId] ? { ...char, hp: { current: fight.fight.state.units[char.dbId].hp, max: fight.fight.state.units[char.dbId].maxHp } } : char}
+                char={live(char)}
                 isDm={isDm && !fighting}
                 onApplyDelta={(dbId, newHp) => updateCharacterStatus(dbId, { hp: newHp })}
               />
@@ -384,7 +389,7 @@ const GameBoard = () => {
 
         <section ref={logRef} className={`encounter-log${mobileTab !== 'log' ? ' mobile-hidden' : ''}`}>
           <h3>Encounter Log</h3>
-          {fight.fight && (fighting || (hiddenFight !== fight.fight.id && Date.now() - new Date(fight.fight.turnAt).getTime() < FIGHT_SHOWN_FOR)) && (
+          {showsFight && (
             <>
               <FightScene
                 fight={fight.fight}
@@ -406,7 +411,7 @@ const GameBoard = () => {
 
           {shopOpen && party.stash && !fighting && <Shop {...party} me={myCharacter?.dbId} onClose={() => { setShopOpen(false); party.clearError(); }} />}
           {fight.may.start && !fighting && (fightOpen
-            ? <FightStart campaignId={campaign.id} busy={fight.busy} error={fight.error} send={fight.send} onClose={() => setFightOpen(false)} />
+            ? <FightStart solo={isAiCampaign} campaignId={campaign.id} busy={fight.busy} error={fight.error} send={fight.send} onClose={() => setFightOpen(false)} />
             : <div className="fight-bar"><button type="button" className="btn btn--ghost" aria-label="Start a fight" onClick={() => setFightOpen(true)}>⚔ Fight</button>{(isAiCampaign || isDm) && <Sleep key={campaign.id} campaignId={campaign.id} disabled={isLoadingDM} onDone={() => { refreshPosts(); setRests(n => n + 1); }} />}{party.stash && (party.stash.trader || party.stash.party.some(c => c.hp <= 0)) && <button type="button" className="btn btn--ghost" disabled={isLoadingDM} onClick={() => { party.clearError(); setShopOpen(true); }}>{party.stash.trader ? '🛒 Shop' : '🩹 Doctor'}</button>}{party.stash && !party.stash.trader && isAiCampaign && myCharacter && <button type="button" className="btn btn--ghost" disabled={isLoadingDM || seeking} onClick={findTrader}>{seeking ? 'Looking…' : '🔎 Find a trader'}</button>}{party.stash?.trader && party.stash.trader !== 'Shop' && <small className="fight-bar__trader">{party.stash.trader} is selling</small>}</div>
           )}
 
@@ -521,6 +526,7 @@ const GameBoard = () => {
               the bottom of the viewport (see .composer-dock) instead of relying on the post
               list scrolling out of the way to reveal them. */}
           <div className="composer-dock" hidden={fightOpen && !fighting}>
+            {!fighting && characters.length > 0 && <PartyStrip characters={characters} />}
             {party.stash && !fighting && !fightOpen && <QuestBar key={campaign.id} {...party} error={shopOpen ? '' : party.error} disabled={isLoadingDM} />}
             {fighting && (
               <button type="button" className={`btn btn--ghost btn--xs fight-read${reading ? ' fight-read--on' : ''}`} onClick={() => setReading(r => !r)}>
@@ -593,7 +599,7 @@ const GameBoard = () => {
           </nav>
 
           <div className="tab-content">
-            {activeTab === 'stats' && <StatsTab character={activeCharacter} onRollResult={handleDiceRoll} />}
+            {activeTab === 'stats' && <StatsTab character={live(activeCharacter)} onRollResult={handleDiceRoll} />}
             {activeTab === 'inventory' && <InventoryTab character={activeCharacter} stash={party.stash} />}
             {activeTab === 'spells' && <SpellsTab character={activeCharacter} />}
             {activeTab === 'conditions' && <ConditionsTab character={activeCharacter} />}

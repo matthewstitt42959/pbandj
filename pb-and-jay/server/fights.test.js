@@ -4,7 +4,7 @@ import express from 'express';
 import { AWAY_AFTER, fightForDM, fightRoutes, healParty, partyFor, postsFrom, restParty } from './fights';
 
 const scores = { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 10 };
-const hero = (id, userId, extra) => ({ id, userId, name: id, class: 'fighter', species: 'Human', level: 3, hp: 5, maxHp: 90, ac: 16, abilityScores: scores, feats: [], inventory: [], spells: [], skills: {}, campaignId: 'c1', isAiCharacter: false, ...extra });
+const hero = (id, userId, extra) => ({ id, userId, name: id, class: 'fighter', species: 'Human', level: 3, hp: 90, maxHp: 90, ac: 16, abilityScores: scores, feats: [], inventory: [], spells: [], skills: {}, campaignId: 'c1', isAiCharacter: false, ...extra });
 let campaign, characters, fights, posts, prisma, server, call;
 
 const matches = (row, where) => Object.entries(where).every(([k, v]) => (v?.gt !== undefined ? row[k] > v.gt : row[k] === v));
@@ -42,7 +42,7 @@ const begin = () => call('ann', 'POST', '', { monster: 'giantOctopus', count: 1 
 const hit = version => ({ version, action: { type: 'attack', id: fights[0].state.units.Ann.weapons[0], target: 'm1' } });
 
 describe('campaign fight routes', () => {
-  it('lets a player start one in an AI campaign, rested, and writes it into the log', async () => {
+  it('lets a player start one in an AI campaign and writes it into the log', async () => {
     const { status, body } = await begin();
     expect(status).toBe(201);
     expect(body.may).toMatchObject({ act: true, start: true, run: false });
@@ -50,6 +50,15 @@ describe('campaign fight routes', () => {
     expect(posts[0]).toMatchObject({ author: 'DM', type: 'dm' });
     expect(posts[0].content).toMatch(/Initiative/);
     expect((await begin()).status).toBe(409);
+  });
+
+  it('keeps the damage from one fight to the next in a solo game, whatever the page asks for', async () => {
+    characters[0].hp = 7;
+    characters[1].hp = 0;
+    await call('ann', 'POST', '', { monster: 'giantRat', count: 1, rested: true });
+    const { units } = fights[0].state;
+    expect(units[characters[0].id].hp).toBeLessThanOrEqual(7);
+    expect(units[characters[1].id]).toBeUndefined(); // the dead stay out of it
   });
 
   it('keeps fights to the DM when a person runs the campaign', async () => {
@@ -116,6 +125,7 @@ describe('campaign fight routes', () => {
   });
 
   it('starts the fight the story asked for: its name, its place, wounds and all, and a fair number', async () => {
+    characters[0].hp = 5;
     characters.push(hero('Dee', 'dee', { hp: 0 }));
     const { status, body } = await call('ann', 'POST', '', { monster: 'orc', label: 'Rift <b>Reaver</b>', place: 'factory', rested: false, told: true });
     expect(status).toBe(201);
