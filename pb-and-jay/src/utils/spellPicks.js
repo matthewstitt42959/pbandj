@@ -46,13 +46,16 @@ export function pickForMe({ class: cls, level }, chosen, book) {
       const lacksStory = room > 1 && left === 1 && !pool.some(s => known.has(s.name) && spellUse(s) === 'story');
       const worth = s => {
         const b = toBattleSpell(s);
+        if (lacksStory) return b ? 0 : 1;
         if (b?.mends) return b.mends === 'heal' && healer && !types.has('healing') ? 90 : 5; // a healer takes one good heal first
-        return lacksStory ? (b ? 0 : 1) : b ? 10 + averageDice(b.dice) * (b.rays ?? 1) * (types.has(b.type) ? 0.5 : 1) : 0;
+        if (b?.effect) return 9;
+        return b ? 10 + averageDice(b.dice) * (b.rays ?? 1) * (types.has(b.type) ? 0.5 : 1) : 0;
       };
       const best = open.sort((a, b) => worth(b) - worth(a))[0];
       if (!best) return;
       known.add(best.name);
-      types.add(toBattleSpell(best)?.type);
+      const b = toBattleSpell(best);
+      types.add(b?.mends && b.mends !== 'heal' ? b.mends : b?.type);
       added.push(best);
     }
   };

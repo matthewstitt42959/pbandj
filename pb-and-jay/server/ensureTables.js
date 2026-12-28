@@ -63,6 +63,7 @@ export const TABLES = [
     CONSTRAINT "Stash_pkey" PRIMARY KEY ("campaignId"),
     CONSTRAINT "Stash_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE CASCADE ON UPDATE CASCADE
   )`,
+  'ALTER TABLE "Stash" ADD COLUMN IF NOT EXISTS "trader" TEXT',
 ];
 
 /** Never throws: the rest of the app works without these tables. */

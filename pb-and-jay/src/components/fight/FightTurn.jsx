@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { WEAPONS, mendDice } from '../../data/bossBattle';
 import { autoTurn, current, options } from '../../data/fight';
+import { SPELL_EFFECTS } from '../../data/spellEffects';
 import { POTIONS } from '../../data/shop';
 import { MONSTERS } from '../../data/monsters';
 
@@ -41,18 +42,18 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
   const spell = action.type === 'spell' ? h.spells.find(s => s.name === action.id) : null;
   const about = {
     attack: () => { const w = WEAPONS[action.id]; return `${w.dice}${h.edge ? `+${h.edge}` : ''} ${w.type}${h.attacks > 1 ? `, ${h.attacks} attacks` : ''}`; },
-    spell: () => (spell.mends ? `${{ heal: `Gives ${spell.everyone ? 'everyone' : 'a friend, or you,'} back ${mendDice(h, spell)} HP`, steady: 'Stops a friend from dying', raise: 'Brings a dead friend back with 1 HP' }[spell.mends]}${spell.level ? `, uses a level ${spell.level} slot` : ''}` : spell.summon ? 'Calls a spirit that attacks every turn.' : `${spell.dice} ${spell.type}${spell.rays > 1 ? `, ${spell.rays} times` : ''}${spell.area ? ', hits every monster' : ''}${spell.level ? `, uses a level ${spell.level} slot` : ''}`),
+    spell: () => (spell.effect ? `${SPELL_EFFECTS[spell.name].text}${spell.level ? ` Uses a level ${spell.level} slot` : ''}${SPELL_EFFECTS[spell.name].conc ? `. ${h.conc ? `Ends your ${h.conc}` : 'You can only keep one spell like this going'}` : ''}` : spell.mends ? `${{ heal: `Gives ${spell.everyone ? 'everyone' : 'a friend, or you,'} back ${mendDice(h, spell)} HP`, steady: 'Stops a friend from dying', raise: 'Brings a dead friend back with 1 HP' }[spell.mends]}${spell.level ? `, uses a level ${spell.level} slot` : ''}` : spell.summon ? 'Calls a spirit that attacks every turn.' : `${spell.dice} ${spell.type}${spell.rays > 1 ? `, ${spell.rays} times` : ''}${spell.area ? ', hits every monster' : ''}${spell.level ? `, uses a level ${spell.level} slot` : ''}`),
     defend: () => 'Attacks against you have disadvantage until your next turn.',
     escape: () => 'Fight the grip. You can attack instead, but with disadvantage.',
     potion: () => POTIONS[action.id].text,
     help: () => 'Stop a friend from dying, or tear them out of its grip.',
   }[action.type]();
-  const forFriend = ['help', 'potion'].includes(action.type) || Boolean(spell?.mends);
+  const forFriend = ['help', 'potion'].includes(action.type) || Boolean(spell?.mends) || Boolean(spell?.effect && SPELL_EFFECTS[spell.name].friend);
   const wanted = [forFriend ? friend : target, best.action.target];
   const weakest = [...action.targets].sort((a, b) => state.units[a].hp - state.units[b].hp)[0];
   const aimed = wanted.find(id => action.targets.includes(id)) ?? weakest;
   const def = MONSTERS[state.monster];
-  const extra = action.type === 'attack' ? effect(def, WEAPONS[action.id].type, true) : spell && !spell.summon && !spell.mends ? effect(def, spell.type) : '';
+  const extra = action.type === 'attack' ? effect(def, WEAPONS[action.id].type, true) : spell && !spell.summon && !spell.mends && !spell.effect ? effect(def, spell.type) : '';
   const slots = h.slots.map((n, i) => n > 0 && `${n} of level ${i + 1}`).filter(Boolean).join(', ');
   const bonusTarget = [bonusFor, best.bonus?.target].find(id => bonus?.targets.includes(id)) ?? bonus?.targets[0];
 

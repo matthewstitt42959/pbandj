@@ -9,7 +9,7 @@ const party = (n, level) => Array.from({ length: n }, (_, i) => ({ name: `P${i}`
 describe('what the Dungeon Master wants to happen next', () => {
   it('starts a fight and keeps the line out of the story', () => {
     expect(parseScene('The door gives.\n\n[SCENE: fight | Ogre | Kimerian Brute | factory]', party(4, 1))).toEqual({
-      narrative: 'The door gives.', rest: false, fight: { monster: 'ogre', label: 'Kimerian Brute', place: 'factory' },
+      narrative: 'The door gives.', rest: false, trader: null, fight: { monster: 'ogre', label: 'Kimerian Brute', place: 'factory' },
     });
   });
 
@@ -44,6 +44,16 @@ describe('what the Dungeon Master wants to happen next', () => {
     expect(fitting(party(4, 1))).not.toContain('youngRedDragon');
     expect(fitting(party(4, 10))).toContain('youngRedDragon');
     for (let level = 1; level <= 20; level++) for (const n of [1, 4]) expect(fitting(party(n, level)).length).toBeGreaterThan(2);
+  });
+
+  it('opens and closes the shop', () => {
+    expect(parseScene('x\n[SCENE: shop | Old Marrow]').trader).toBe('Old Marrow');
+    expect(parseScene('x\n[SCENE: shop]').trader).toBe('A trader');
+    expect(parseScene('x\n[SCENE: travel]').trader).toBeNull();
+    expect(parseScene('x\n[SCENE: story]')).not.toHaveProperty('trader');
+    expect(parseScene('x\n[SCENE: fight | Wolf | Wolf | forest]').trader).toBeNull(); // nobody sells during an ambush
+    expect(sceneRules(party(4, 1), undefined, 'Old Marrow')).toMatch(/OPEN: Old Marrow/);
+    expect(sceneRules(party(4, 1))).toMatch(/NO shop here/);
   });
 
   it('hears about healing, and nobody else may announce it', () => {

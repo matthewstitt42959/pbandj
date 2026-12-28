@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ART, Hero } from '../bossBattle/art';
-import { current, heroesOf, monstersOf } from '../../data/fight';
+import { current, heroesOf, monstersOf, notesOn } from '../../data/fight';
 import { MONSTERS, PLACES } from '../../data/monsters';
 
 /** Animals have their own picture; people and giants are built from the Boss Battle parts. */
@@ -14,7 +14,7 @@ function status(u, over) {
   if (u.dead) return 'dead';
   if (over && u.kind === 'hero' && u.hp <= 0) return 'out cold, alive';
   if (u.hp <= 0) return u.kind === 'monster' ? 'dead' : u.stable ? 'down, stable' : `dying ${'✓'.repeat(u.saved)}${'✗'.repeat(u.failed)}`;
-  return [u.heldBy && 'held', u.inked > 0 && 'in ink', u.dodging && 'defending', u.raging && 'raging', u.hidden && 'hidden', u.temp > 0 && `+${u.temp} ward`].filter(Boolean).join(', ');
+  return [u.heldBy && 'held', u.inked > 0 && 'in ink', u.dodging && 'defending', u.raging && 'raging', u.hidden && 'hidden', u.temp > 0 && `+${u.temp} ward`, ...notesOn(u)].filter(Boolean).join(', ');
 }
 
 const barColour = share => (share > 0.5 ? '#6fcf7c' : share > 0.25 ? '#f0b73e' : '#e2513a');
@@ -73,7 +73,7 @@ export default function FightScene({ fight, target, onAim, onStop }) {
           return (
             <button key={m.id} type="button" className={`fight-foe${m.hp <= 0 ? ' fight-foe--gone' : ''}${target === m.id && foes.length > 1 ? ' fight-foe--aim' : ''}${m.inked > 0 ? ' fight-foe--ink' : ''}${hit(m)}`} style={place} disabled={m.hp <= 0 || !onAim} onClick={() => onAim?.(m.id)} aria-label={`${m.name}, ${m.hp} of ${m.maxHp} HP`}>
               <Foe def={MONSTERS[m.def]} />
-              {m.hp > 0 && <span className="fight-tag" style={{ '--share': `${(m.hp / m.maxHp) * 100}%`, '--bar': barColour(m.hp / m.maxHp) }}>{foes.length > 1 && <b>#{i + 1}</b>} {m.hp}</span>}
+              {m.hp > 0 && <span className="fight-tag" style={{ '--share': `${(m.hp / m.maxHp) * 100}%`, '--bar': barColour(m.hp / m.maxHp) }}>{foes.length > 1 && <b>#{i + 1}</b>} {m.hp}{notesOn(m).length > 0 && <i>{notesOn(m)[0]}</i>}</span>}
               {pop(m)}
             </button>
           );

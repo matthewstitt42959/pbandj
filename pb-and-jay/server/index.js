@@ -12,7 +12,7 @@ import prisma from './prisma.js';
 import { requireAuth } from './auth-middleware.js';
 import { requireAiQuota } from './aiUsage.js';
 import { bossRoutes } from './bosses.js';
-import { equip, readStash, stashForDM, stashRoutes } from './stash.js';
+import { equip, readStash, setTrader, stashForDM, stashRoutes, traderAfter } from './stash.js';
 import { healedLine, levelUpParty, sleepParty } from './party.js';
 import { fightForDM, fightRoutes, healParty, partyFor, readSpells, restParty } from './fights.js';
 import { beatable, parseScene, sceneRules, tooHurt } from './scene.js';
@@ -239,14 +239,16 @@ app.post('/api/dm/respond', requireAiAuth, requireAuth, requireAiQuota(prisma), 
     const stash = party.length ? await readStash(prisma, campaign.id) : null;
     const able = party.length && !tooHurt(party) ? beatable(equip(party, stash), readSpells(wikiEntries.filter(e => e.category === 'Spells'))) : [];
     const { raw } = await provider.generateDMResponse({
-      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight, sceneRules: party.length ? `${stashForDM(stash)}\n\n${sceneRules(party, able)}` : '' }),
+      systemPrompt: buildDMPrompt({ campaign, posts, characters, worldFacts, wikiEntries, fight, sceneRules: party.length ? `${stashForDM(stash)}\n\n${sceneRules(party, able, stash?.trader)}` : '' }),
       userPrompt: buildUserPrompt(posts) + (party.length ? ' The last line must be the [SCENE: ...] line.' : ''),
     });
 
     const { narrative: told, facts } = parseWorldFacts(raw);
-    const { narrative, fight: next, rest, heal } = parseScene(told, party, able);
+    const scene = parseScene(told, party, able);
+    const { narrative, fight: next, rest, heal } = scene;
     // Right after a battle comes the aftermath, whatever the model says.
     const justFought = (posts ?? []).slice(-(party.length + 2)).some(p => /🎲.* against /.test(p.content));
+    if (stash) await setTrader(prisma, campaign.id, traderAfter(scene, posts));
     const healed = rest ? await restParty(prisma, party) : heal ? await healParty(prisma, party, heal) : [];
     res.json({ narrative: narrative + healedLine(rest ? 'Rested' : 'Healed', healed), facts, fight: party.length && !justFought && !tooHurt(party) ? next : null, rested: healed.length > 0, provider: provider.id });
   } catch (err) {

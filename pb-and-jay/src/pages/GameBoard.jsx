@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import DmAssist from '../components/DmAssist';
 import { useFight } from '../components/fight/useFight';
 import QuestBar from '../components/stash/QuestBar';
+import { SEEK_TRADER } from '../data/shop';
 import Shop from '../components/stash/Shop';
 import { useStash } from '../components/stash/useStash';
 import Sleep from '../components/Sleep';
@@ -171,8 +172,19 @@ const GameBoard = () => {
   const playRound = async () => {
     const next = await runAiRound();
     if (next?.fight) await fight.send('', { ...next.fight, rested: false, told: true });
-    if (next?.rested) setRests(n => n + 1);
+    setRests(n => n + 1); // the party may have rested, or found a shop or left one
   };
+  // One tap: say they are looking for a trader, then let the DM answer.
+  const [seeking, setSeeking] = useState(false);
+  const findTrader = async () => {
+    setSeeking(true);
+    try { await submitCharacterPost(SEEK_TRADER); } catch { setSeeking(false); }
+  };
+  const asked = seeking && !isLoadingDM && posts.at(-1)?.content === SEEK_TRADER;
+  useEffect(() => {
+    if (!asked) return;
+    playRound().finally(() => setSeeking(false));
+  }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
   // On phones, open at the latest post like a chat; the campaign's title is a short scroll up.
   const logRef = useRef(null);
   const hasPosts = postsReady && posts.length > 0;
@@ -395,7 +407,7 @@ const GameBoard = () => {
           {shopOpen && party.stash && !fighting && <Shop {...party} me={myCharacter?.dbId} onClose={() => { setShopOpen(false); party.clearError(); }} />}
           {fight.may.start && !fighting && (fightOpen
             ? <FightStart campaignId={campaign.id} busy={fight.busy} error={fight.error} send={fight.send} onClose={() => setFightOpen(false)} />
-            : <div className="fight-bar"><button type="button" className="btn btn--ghost" aria-label="Start a fight" onClick={() => setFightOpen(true)}>⚔ Fight</button>{(isAiCampaign || isDm) && <Sleep key={campaign.id} campaignId={campaign.id} disabled={isLoadingDM} onDone={() => { refreshPosts(); setRests(n => n + 1); }} />}{party.stash && <button type="button" className="btn btn--ghost" disabled={isLoadingDM} onClick={() => { party.clearError(); setShopOpen(true); }}>🛒 Shop</button>}</div>
+            : <div className="fight-bar"><button type="button" className="btn btn--ghost" aria-label="Start a fight" onClick={() => setFightOpen(true)}>⚔ Fight</button>{(isAiCampaign || isDm) && <Sleep key={campaign.id} campaignId={campaign.id} disabled={isLoadingDM} onDone={() => { refreshPosts(); setRests(n => n + 1); }} />}{party.stash && (party.stash.trader || party.stash.party.some(c => c.hp <= 0)) && <button type="button" className="btn btn--ghost" disabled={isLoadingDM} onClick={() => { party.clearError(); setShopOpen(true); }}>{party.stash.trader ? '🛒 Shop' : '🩹 Doctor'}</button>}{party.stash && !party.stash.trader && isAiCampaign && myCharacter && <button type="button" className="btn btn--ghost" disabled={isLoadingDM || seeking} onClick={findTrader}>{seeking ? 'Looking…' : '🔎 Find a trader'}</button>}{party.stash?.trader && party.stash.trader !== 'Shop' && <small className="fight-bar__trader">{party.stash.trader} is selling</small>}</div>
           )}
 
           {narrates && myCharacter && !myTurn && (

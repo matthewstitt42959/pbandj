@@ -25,13 +25,16 @@ export function beatable(party, spellbook, rng) {
   return fitting(party).filter(monster => winChance({ characters: party, spellbook, monster, rested: false }, 30, rng) >= STORY_ODDS - 0.1);
 }
 
-/** Splits the DM's reply into the words to show and what happens next: { narrative, fight, rest, heal? }. `able` is what the party can beat. */
+/** Splits the DM's reply into the words to show and what happens next: { narrative, fight, rest, heal?, trader? }. `able` is what the party can beat. */
 export function parseScene(text, party = [], able = fitting(party)) {
   let fight = null;
   let rest = false;
   let heal = null;
+  let trader; // undefined: nothing changed; null: they left
   const narrative = text.replace(/\[\s*SCENE\s*:\s*([^\]\n]*)\]?/gi, (_, inside) => {
     const [kind, what = '', called = '', where = ''] = inside.split('|').map(part => part.trim());
+    if (/^(shop|trader)/i.test(kind)) trader = what.replace(/[^\p{L}\p{N} '’.-]/gu, '').trim().slice(0, 40) || 'A trader';
+    if (/^travel/i.test(kind)) trader = null;
     if (/^rest/i.test(kind)) rest = true;
     if (/^heal/i.test(kind) && what) heal = { who: what, full: /full/i.test(called) };
     if (/^fight/i.test(kind)) {
@@ -45,7 +48,7 @@ export function parseScene(text, party = [], able = fitting(party)) {
     }
     return '';
   }).replace(/^(✨|💰|📜).*$/gmu, '').trim(); // only the game itself may say who was healed or paid
-  return { narrative, fight, rest: rest && !fight, ...(heal && !fight && { heal }) };
+  return { narrative, fight, rest: rest && !fight, ...(fight ? { trader: null } : trader !== undefined && { trader }), ...(heal && !fight && { heal }) };
 }
 
 export function placeFor(monster, where) {
@@ -55,7 +58,7 @@ export function placeFor(monster, where) {
 }
 
 /** The part of the DM's instructions about fights and rest. */
-export function sceneRules(party, able = fitting(party)) {
+export function sceneRules(party, able = fitting(party), trader = null) {
   const list = able.map(id => MONSTERS[id].name).join(', ');
   const hurt = tooHurt(party);
   const health = party.map(c => `${c.name} ${c.hp}/${c.maxHp}${c.hp > 0 ? '' : ' (dead)'}`).join(', ');
@@ -75,12 +78,18 @@ ${hurt ? `- **They are too badly hurt to survive a fight now, so do not start on
 
 [SCENE: story]
 [SCENE: rest]
-[SCENE: heal | who | some or full]${hurt ? '' : '\n[SCENE: fight | monster | name | place]'}
+[SCENE: heal | who | some or full]
+[SCENE: shop | name of the seller]
+[SCENE: travel]${hurt ? '' : '\n[SCENE: fight | monster | name | place]'}
 
 - story: anything that is not one of the others. Use it most of the time.
 - rest: the party slept the night. It heals them. When a player says they sleep, camp or rest for the night, let them: skip straight to the morning in this reply and use this line. Do not ask if they are sure, and do not wake them.
 - If the latest DM post ends with "✨ Rested", that night has already happened. It is morning: go on from there, with rested people, and use story.
 - heal: only when something in this reply truly heals someone: a healer, a potion, a god who answers. Their HP really goes up, so if you write that wounds close, use this line, and if you don't use it, leave the wounds. Name who, or say everyone. "some" is half their HP, "full" is all of it. A blessing is rare and always costs something. The dead come back only if you name them, and only for a terrible price.
+- shop: the party has just reached somewhere they can buy things: a town, a camp, a traveling trader. Give the seller a name and a personality. This opens the shop, which has potions, weapons and armor. Don't list prices or sell anything yourself.
+- travel: they have left the place where the shop was. This closes it.
+- ${trader ? `Right now the shop is OPEN: ${trader} is here. Use travel in the reply where they move on, and only then.` : 'Right now there is NO shop here. Do not use travel. Let them come across a seller every so often, where it makes sense.'}
+- When a player goes looking for a trader, let them find one in this same reply, with a bit of trouble or a story on the way, and use shop.
 - Never write a line that starts with ✨. The game adds that itself when someone is healed.${hurt ? '' : `
 - fight: the battle starts now.
   - monster is one of these, whichever fits the story best (toughest first): ${list || 'Bandit'}.

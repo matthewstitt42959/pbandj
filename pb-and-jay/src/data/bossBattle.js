@@ -4,6 +4,7 @@
 //
 // Flow: createBattle() -> act(state, action, rng) until state.status is 'won' or 'lost'.
 // Every call returns a new state whose `events` list says what just happened, in order.
+import { SPELL_EFFECTS } from './spellEffects.js';
 import { getModifier, getProficiencyBonus } from '../utils/characterUtils.js';
 import { getCasterInfo } from './casterProgression.js';
 import { getLineageOptions } from './dnd2024.js';
@@ -148,7 +149,13 @@ function mendingSpell(spell, base, text) {
 /** What a healing spell rolls for this hero. */
 export const mendDice = (hero, spell) => `${spell.dice}${spell.plusMod ? `+${Math.max(0, hero.mods[hero.cast])}` : ''}`;
 
+/** The spell as a fight uses it, or null if it only matters in the story. */
 export function toBattleSpell(spell) {
+  const known = strikeOrMend(spell);
+  if (known || !Object.hasOwn(SPELL_EFFECTS, spell.name ?? '') || !Number.isInteger(spell.level) || spell.level < 0 || spell.level > 9) return known;
+  return { name: spell.name, level: spell.level, effect: true, type: 'magic' };
+}
+function strikeOrMend(spell) {
   const text = typeof spell.description === 'string' ? spell.description : '';
   if (!spell.name || !Number.isInteger(spell.level) || spell.level < 0 || spell.level > 9) return null;
   const base = { name: spell.name, level: spell.level, save: null, half: false };
@@ -196,10 +203,10 @@ export function availableLoadout(character, friends = false) {
     const book = character.spellbook ?? SPELLS;
     spells = book.filter(s => known.includes(s.name)).map(toBattleSpell).filter(Boolean)
       .filter(s => s.level === 0 || slots.some((n, i) => n > 0 && i + 1 >= s.level));
-    if (!friends) spells = spells.filter(s => !s.mends || s.mends === 'heal');
-    if (!spells.some(s => s.level === 0 && !s.mends)) {
+    if (!friends) spells = spells.filter(s => !s.effect && (!s.mends || s.mends === 'heal'));
+    if (!spells.some(s => s.level === 0 && !s.mends && !s.effect)) {
       // Nobody with magic goes in without a cantrip: borrow their class's best one from the book.
-      const [borrowed] = book.filter(s => s.level === 0 && s.classes?.some(c => c.toLowerCase() === cls)).map(toBattleSpell).filter(s => s && !s.mends)
+      const [borrowed] = book.filter(s => s.level === 0 && s.classes?.some(c => c.toLowerCase() === cls)).map(toBattleSpell).filter(s => s && !s.mends && !s.effect)
         .sort((a, b) => Boolean(a.save) - Boolean(b.save) || averageDice(b.dice) - averageDice(a.dice));
       if (borrowed) spells = [borrowed, ...spells];
     }

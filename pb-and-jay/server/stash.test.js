@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { lootFor, questFrom, settle, stashForDM } from './stash';
+import { SEEK_TRADER } from '../src/data/shop';
+import { lootFor, questFrom, settle, stashForDM, traderAfter } from './stash';
 
 const won = (extra = {}) => ({ status: 'won', round: 3, beats: [{ by: null, lines: ['Down.'] }], units: { a: { kind: 'hero' }, m1: { kind: 'monster', def: 'skeleton' }, m2: { kind: 'monster', def: 'skeleton' } }, bag: { potion: 1 }, ...extra });
 const stash = { gold: 10, items: { potion: 2 }, gear: {}, quest: { title: 'Bones', text: 'x', goal: 'y', need: 2, have: 1, reward: 60 } };
@@ -34,6 +35,14 @@ describe('the stash', () => {
       expect(q.need).toBeGreaterThan(0);
     }
     expect(questFrom('{"title":"A","goal":"B","size":900}', party).need).toBeLessThan(4);
+  });
+
+  it('always finds a trader for whoever goes looking', () => {
+    const looking = [{ author: 'DM', content: 'x' }, { author: 'Redd', content: SEEK_TRADER }, { author: 'Elara', content: 'Lead on.' }];
+    expect(traderAfter({}, looking)).toBe('A trader');
+    expect(traderAfter({ trader: 'Marrow' }, looking)).toBe('Marrow');
+    expect(traderAfter({ fight: {}, trader: null }, looking)).toBeNull();
+    expect(traderAfter({}, [...looking, { author: 'DM', content: 'y' }])).toBeUndefined();
   });
 
   it('tells the Dungeon Master the score', () => {

@@ -4,7 +4,7 @@ import { randomInt } from 'crypto';
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import { MONSTERS, XP } from '../src/data/monsters.js';
-import { MOST_POTIONS, POTIONS, START_GOLD, buy, gearOf } from '../src/data/shop.js';
+import { MOST_POTIONS, POTIONS, SEEK_TRADER, START_GOLD, buy, gearOf } from '../src/data/shop.js';
 import { open } from './campaign.js';
 
 const dice = () => randomInt(0, 2 ** 32) / 2 ** 32;
@@ -21,6 +21,19 @@ export async function readStash(prisma, campaignId) {
     console.error('Stash error:', err.message);
     return null;
   }
+}
+
+/** Who is selling after a DM reply: a name, null for nobody, undefined for no change. Going looking always works. */
+export function traderAfter(scene, posts = []) {
+  const lastDm = posts.findLastIndex(p => p.author === 'DM');
+  const looking = posts.slice(lastDm + 1).some(p => String(p.content).includes(SEEK_TRADER));
+  return looking && !scene.fight && !scene.trader ? 'A trader' : scene.trader;
+}
+
+/** Opens or closes the shop. */
+export async function setTrader(prisma, campaignId, trader) {
+  if (trader === undefined) return;
+  await prisma.stash.update({ where: { campaignId }, data: { trader } }).catch(err => console.error('Trader error:', err.message));
 }
 
 /** Characters with their gear on, for src/data/fight.js. */
@@ -100,7 +113,9 @@ ${quest.have >= quest.need ? 'It is done. Let whoever asked for it hear about it
 /** Mounted at /api/campaigns/:id/stash behind requireAuth. `ask` sends a prompt to the AI, or throws. */
 export function stashRoutes(prisma, ask, quota = (_req, _res, next) => next()) {
   const router = Router({ mergeParams: true });
-  const view = ({ gold, items, gear, quest }, characters) => ({ gold, items, quest, party: equip(characters, { gear }).map(c => ({ id: c.id, name: c.name, class: c.class, level: c.level, hp: c.hp, maxHp: c.maxHp, ac: c.ac, abilityScores: c.abilityScores, gear: c.gear })) });
+  // With a person running the game there is no story to read, so their shop is always open.
+  const sellerIn = (campaign, stash) => (campaign.isAiGame ? stash.trader ?? null : 'Shop');
+  const view = ({ gold, items, gear, quest, trader }, characters) => ({ gold, items, quest, trader, party: equip(characters, { gear }).map(c => ({ id: c.id, name: c.name, class: c.class, level: c.level, hp: c.hp, maxHp: c.maxHp, ac: c.ac, abilityScores: c.abilityScores, gear: c.gear })) });
 
   const route = (handler, calm = true) => async (req, res) => {
     try {
@@ -108,7 +123,7 @@ export function stashRoutes(prisma, ask, quota = (_req, _res, next) => next()) {
       if (found.error) return res.status(found.status).json({ error: found.error });
       const stash = await readStash(prisma, req.params.id);
       if (!stash) return res.status(503).json({ error: 'The shop is closed right now. Please try again later.' });
-      await handler(req, res, stash, found);
+      await handler(req, res, { ...stash, trader: sellerIn(found.campaign, stash) }, found);
     } catch (err) {
       console.error(`${req.method} stash error:`, err.message);
       res.status(500).json({ error: 'Something went wrong. Please try again.' });
@@ -132,6 +147,7 @@ export function stashRoutes(prisma, ask, quota = (_req, _res, next) => next()) {
   router.get('/', route((_req, res, stash, { characters }) => res.json(view(stash, characters)), false));
 
   router.post('/buy', route(async (req, res, stash, { characters }) => {
+    if (!stash.trader && req.body?.kind !== 'raise') return res.status(409).json({ error: 'There is nobody selling here. Find a trader first.' });
     const { error, raised, said, ...data } = buy(stash, characters, req.body ?? {});
     if (error) return res.status(400).json({ error });
     const who = raised && characters.find(c => c.id === raised);

@@ -3,6 +3,8 @@
 import { WEAPONS, averageDice } from './bossBattle.js';
 
 export const START_GOLD = 25;
+/** What "Find a trader" posts. The server knows it by these words. */
+export const SEEK_TRADER = 'It is time to find someone who sells things. The party goes looking for a trader.';
 
 export const POTIONS = {
   potion: { name: 'Healing Potion', dice: '2d4+2', price: 25, text: 'Gives back 2d4+2 HP, even to a friend who is down.' },

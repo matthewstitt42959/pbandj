@@ -168,6 +168,7 @@ model Stash {
   items      Json     @default("{}") // potions: { potion: 2 }
   gear       Json     @default("{}") // by character id: { edge: 1, armor: 0, weapons: ["mace"] }
   quest      Json? // { title, text, goal, need, have, reward }
+  trader     String? // who is selling where the party is now; null = no shop here
   version    Int      @default(1) // goes up with every change, so two taps can't both count
 }
 

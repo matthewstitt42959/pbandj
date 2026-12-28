@@ -6,6 +6,7 @@
 // Flow: createFight() -> takeTurn() until state.status is 'won' or 'lost'. One call plays one
 // player's whole turn, then every monster and companion up to the next player. `beats` is what
 // happened, in order: the server turns each one into a post.
+import { SPELL_EFFECTS, kindOf } from './spellEffects.js';
 import { POTIONS, gearOf } from './shop.js';
 import {
   POWERS, WEAPONS, averageDice, availableLoadout, buildHero, cantripDice, mendDice, rollDice, signed, slotIndex, weaponMod,
@@ -41,7 +42,7 @@ function heroUnit(character, spellbook, rested) {
     ...hero, edge: gear.edge, ac: hero.ac + gear.armor, id: character.id, kind: 'hero', ownerId: character.userId, ai: Boolean(character.isAiCharacter),
     hp: rested ? hero.maxHp : Math.min(hero.maxHp, Math.max(0, character.hp ?? hero.maxHp)),
     powerUses: Math.min(99, hero.powerUses), // Infinity doesn't survive being saved
-    weapons: [...new Set([...kit.weapons, ...gear.weapons])], ...(quick && { word: { name: quick.name, dice: quick.dice } }), spells: kit.spells.filter(s => s !== quick).map(s => ({ ...s, ...(!s.summon && !s.mends && area(s.name) && { area: true }) })),
+    weapons: [...new Set([...kit.weapons, ...gear.weapons])], ...(quick && { word: { name: quick.name, dice: quick.dice } }), spells: kit.spells.filter(s => s !== quick).map(s => ({ ...s, ...(!s.summon && !s.mends && !s.effect && area(s.name) && { area: true }) })),
     escape: Math.max(skill('athletics', 'str'), skill('acrobatics', 'dex')), medicine: skill('medicine', 'wis'),
     heldBy: null, dodging: false, stable: false, dead: false, saved: 0, failed: 0,
   };
@@ -98,6 +99,11 @@ export function options(s) {
     for (const spell of h.spells) {
       if (spell.level > 0 && slotIndex(h, spell.level) < 0) continue;
       if (spell.summon && h.called?.name === spell.name) continue;
+      if (spell.effect) {
+        const { targets, any } = reach(s, h, spell.name);
+        if (any) actions.push({ type: 'spell', effect: true, id: spell.name, name: spell.name, targets });
+        continue;
+      }
       if (spell.mends) {
         const helped = needing(s, h, spell).map(o => o.id);
         if (helped.length) actions.push({ type: 'spell', mends: spell.mends, id: spell.name, name: spell.name, targets: spell.everyone ? [] : helped });
@@ -174,6 +180,9 @@ export function takeTurn(prev, turn, rng = Math.random) {
   else if (action.type === 'escape') breakFree(s, h, h, rng);
   else help(s, h, s.units[target], rng);
   if (turn.bonus && h.power === 'flurry') spendPower(s, h, target, rng);
+  if (action.type === 'attack' || (action.type === 'spell' && !action.mends && !action.effect)) {
+    for (const fx of (h.fx ?? []).filter(f => f.breaks)) { line(s, `${h.name} is seen again.`); if (fx.conc) drop(s, s.units[fx.by]); }
+  }
   spirits(s, h, target, rng);
   if (!turn.words) narrate(prev, s, h, action, rng);
   if (!ended(s)) advance(s, rng);
@@ -189,9 +198,10 @@ function advance(s, rng) {
     if (s.turn >= s.order.length) { s.turn = 0; s.round += 1; }
     if (s.round > ROUND_LIMIT) { s.status = 'lost'; beat(s, null, 'Nobody can lift an arm any more. You have to fall back.'); return; }
     const u = current(s);
-    if (u.kind === 'monster') { if (u.hp > 0) monsterTurn(s, u, rng); }
+    if (u.kind === 'monster') { if (u.hp > 0) { monsterTurn(s, u, rng); shake(s, u, rng); } }
     else if (isDown(u)) deathSave(s, u, rng);
     else if (!u.dead) {
+      freshen(s, u);
       if (!u.ai) return;
       const played = takeTurn({ ...s, beats: [] }, autoTurn(s), rng); // plays on from here, all the way to the next player
       const before = s.beats;
@@ -241,7 +251,7 @@ const TOLD = {
   },
 };
 function narrate(before, s, h, action, rng) {
-  if ((action.type !== 'attack' && action.type !== 'spell') || action.mends) return;
+  if ((action.type !== 'attack' && action.type !== 'spell') || action.mends || action.effect) return;
   const lost = alive(before).map(m => ({ m: s.units[m.id], by: m.hp - s.units[m.id].hp })).sort((a, b) => b.by - a.by)[0];
   if (action.type === 'spell' && h.called?.name === action.id && before.units[h.id].called?.name !== action.id) return; // calling a spirit has its own line
   const kind = action.type === 'spell' ? 'spell' : WEAPONS[action.id].ranged ? 'ranged' : 'melee';
@@ -286,20 +296,22 @@ function heal(s, t, amount, lead, rng) {
 function attack(s, h, weapon, targetId, rng) {
   let swings = h.attacks;
   if (h.style === 'two-weapon-fighting' && weapon.light) swings += 1;
+  if (has(h, 'haste')) swings += 1;
   for (let i = 0; i < swings && alive(s).length; i++) swing(s, h, weapon, bestFoe(s, targetId), rng);
 }
 
-function heroAdvantage(h, foe) {
-  const adv = h.hidden;
+function heroAdvantage(s, h, foe) {
+  const adv = h.hidden || has(h, 'unseen') || has(h, 'aimed') || has(foe, 'open');
   h.hidden = false;
+  if (has(h, 'aimed')) drop(s, h);
   return [adv, h.heldBy || foe.inked > 0];
 }
 
 function swing(s, h, w, foe, rng) {
   const def = MONSTERS[foe.def];
   const mod = weaponMod(h, w);
-  const bonus = mod + h.prof + edge(h) + (h.style === 'archery' && w.ranged ? 2 : 0);
-  const [adv, dis] = heroAdvantage(h, foe);
+  const bonus = mod + h.prof + edge(h) + rallied(h, rng) + (h.style === 'archery' && w.ranged ? 2 : 0);
+  const [adv, dis] = heroAdvantage(s, h, foe);
   const roll = d20(rng, adv, dis);
   const crit = roll === 20;
   const lead = `${w.name} at ${foe.name}: ${roll}${signed(bonus)} = ${roll + bonus} against AC ${def.ac}`;
@@ -314,12 +326,12 @@ function swing(s, h, w, foe, rng) {
 }
 
 function spirits(s, h, targetId, rng) {
-  const all = [h.spirit && ['bound spirit', cantripDice({ level: 0, dice: '1d6' }, h.level)], h.called && [`${h.called.size} spirit`, h.called.dice]].filter(Boolean);
+  const all = [h.spirit && ['bound spirit', cantripDice({ level: 0, dice: '1d6' }, h.level)], h.called && [`${h.called.size} spirit`, h.called.dice], h.blade && [h.blade.name, h.blade.dice]].filter(Boolean);
   for (const [name, hits] of all) {
     const foe = bestFoe(s, targetId);
     if (!foe) return;
     const bonus = h.prof + h.mods[h.cast] + edge(h);
-    const roll = d20(rng, false, foe.inked > 0);
+    const roll = d20(rng, has(foe, 'open'), foe.inked > 0);
     const crit = roll === 20;
     const lead = `The ${name} at ${foe.name}: ${roll}${signed(bonus)} = ${roll + bonus} against AC ${MONSTERS[foe.def].ac}`;
     if (roll === 1 || (!crit && roll + bonus < MONSTERS[foe.def].ac)) line(s, dice(`${lead}. Miss.`));
@@ -346,6 +358,7 @@ function cast(s, h, spell, targetId, rng) {
     line(s, `${h.name} casts ${spell.name}. The seam tears and a ${spell.summon} spirit climbs through.`);
     return;
   }
+  if (spell.effect) { enchant(s, h, spell.name, targetId, rng); return; }
   if (spell.mends) { mend(s, h, spell, targetId, rng); return; }
   const toHit = h.prof + h.mods[h.cast] + edge(h);
   const amount = cantripDice(spell, h.level);
@@ -366,19 +379,161 @@ function cast(s, h, spell, targetId, rng) {
         const at = bestFoe(s, foe.id);
         if (!at) return;
         const ac = MONSTERS[at.def].ac;
-        const [adv, dis] = heroAdvantage(h, at);
+        const [adv, dis] = heroAdvantage(s, h, at);
+        const plus = toHit + rallied(h, rng);
         const roll = d20(rng, adv || h.surging, dis);
         const crit = roll === 20;
-        const lead = `${spell.name} at ${at.name}: ${roll}${signed(toHit)} = ${roll + toHit} against AC ${ac}`;
-        if (roll === 1 || (!crit && roll + toHit < ac)) line(s, dice(`${lead}. Miss.`));
+        const lead = `${spell.name} at ${at.name}: ${roll}${signed(plus)} = ${roll + plus} against AC ${ac}`;
+        if (roll === 1 || (!crit && roll + plus < ac)) line(s, dice(`${lead}. Miss.`));
         else wound(s, h, at, rollDice(amount, rng, { crit }) + mark(crit), spell.type, lead, crit, rng);
       }
     }
   }
 }
 
+// ── Lasting magic (spellEffects.js) ─────────────────────────────────────────
+// Everyone keeps a list of what is on them: `fx` = [{ by, spell, conc, ...marks }]. A caster who is
+// concentrating has `conc` = the spell's name; a zone or blade they keep up is on the caster.
+const has = (u, mark) => Boolean(u.fx?.some(f => f[mark]));
+const rallied = (h, rng) => (has(h, 'toHit') ? rollDice('1d4', rng) : 0);
+export const armorOf = h => Math.max(h.ac, ...(h.fx ?? []).map(f => Math.max(f.acLeast ?? 0, f.acBase ? f.acBase + h.mods.dex : 0))) + (has(h, 'ac') ? 2 : 0);
+const saveOf = (m, save) => MONSTERS[m.def].saves?.[save] ?? MONSTERS[m.def].mods[save];
+const spellDc = h => 8 + h.prof + h.mods[h.cast] + edge(h);
+const under = (u, spell) => Boolean(u.fx?.some(f => f.spell === spell));
+/** What is on someone, for the screen. */
+export const notesOn = u => (u.fx ?? []).map(f => (f.images ? `${f.images} doubles` : SPELL_EFFECTS[f.spell]?.note)).filter(Boolean);
+
+/** Who a spell could be aimed at: { targets, any }. No targets but `any` means it picks for itself. */
+function reach(s, h, name) {
+  const e = SPELL_EFFECTS[name];
+  if (e.auto || (e.conc && h.conc === name)) return { targets: [], any: false };
+  if (e.blade) return { targets: [], any: h.blade?.spell !== name };
+  if (e.onlyVs && !e.onlyVs.includes(kindOf(s.monster))) return { targets: [], any: false };
+  if (e.foe || e.zone) {
+    const f = e.foe ?? e.zone;
+    const kind = kindOf(s.monster);
+    const list = f.not === kind || (f.only && f.only !== kind) ? [] : alive(s).filter(m => !under(m, name)).map(m => m.id);
+    return { targets: f.most === 1 ? list : [], any: list.length > 0 };
+  }
+  const f = e.friend;
+  const better = o => !under(o, name) && !(f.temp && o.temp >= f.temp) && !(f.acLeast && armorOf(o) >= f.acLeast) && !(f.acBase && armorOf(o) >= f.acBase + o.mods.dex);
+  const list = (f.self ? [h] : standing(s)).filter(better).map(o => o.id);
+  return { targets: f.self || f.most > 1 ? [] : list, any: list.length > 0 };
+}
+
+/** Ends whatever this caster is concentrating on. */
+function drop(s, h) {
+  if (!h?.conc) return;
+  const name = h.conc;
+  h.conc = null;
+  for (const u of Object.values(s.units)) if (u.fx) u.fx = u.fx.filter(f => !(f.conc && f.by === h.id && f.spell === name));
+  if (h.blade?.spell === name) h.blade = null;
+}
+
+function mark(u, h, name, marks) {
+  u.fx = [...(u.fx ?? []), { by: h.id, spell: name, ...(SPELL_EFFECTS[name].conc && { conc: true }), ...marks }];
+  if (marks.lose && !marks.gas && !marks.odds) u.lost = true; // lets go of whoever it holds
+}
+
+function enchant(s, h, name, targetId, rng) {
+  const e = SPELL_EFFECTS[name];
+  if (e.conc) { drop(s, h); h.conc = name; }
+  line(s, `${h.name} casts ${name}.`);
+  if (e.blade) { h.blade = { spell: name, name: e.blade.name, dice: `${e.blade.dice}+${Math.max(0, h.mods[h.cast])}` }; return; }
+  if (e.friend) {
+    const { most, self, temp, ...marks } = e.friend;
+    const list = self ? [h] : most === 1 ? [s.units[targetId]] : [...standing(s).filter(o => o.id !== h.id), h].slice(0, most);
+    for (const o of list) if (temp) o.temp = Math.max(o.temp, temp); else mark(o, h, name, marks);
+    line(s, `${list.map(o => o.name).join(', ')}: ${e.text}`);
+    return;
+  }
+  const f = e.foe ?? e.zone;
+  const list = (f.most === 1 ? [bestFoe(s, targetId)] : alive(s).filter(m => !under(m, name)).sort((a, b) => (f.pool ? a.hp - b.hp : b.hp - a.hp))).slice(0, f.most);
+  if (e.zone) { for (const m of list) mark(m, h, name, { zone: true }); line(s, `${list.map(m => m.name).join(', ')}: ${e.text}`); return; }
+  const { most: _MOST, save, pool, hits, not: _NOT, only: _ONLY, ...marks } = f;
+  let left = pool ? rollDice(pool, rng) : 0;
+  let caught = 0;
+  for (const m of list) {
+    let ok;
+    if (pool) { ok = m.hp <= left; if (ok) { left -= m.hp; line(s, `${m.name} falls asleep.`); } else break; }
+    else if (hits) {
+      const [adv, dis] = heroAdvantage(s, h, m);
+      const roll = d20(rng, adv, dis);
+      const total = roll + h.prof + h.mods[h.cast] + edge(h) + rallied(h, rng);
+      ok = roll === 20 || (roll !== 1 && total >= MONSTERS[m.def].ac);
+      line(s, dice(`${name} at ${m.name}: ${total} against AC ${MONSTERS[m.def].ac}. ${ok ? e.text.replace(/^On a hit, /, 'Hit: ') : 'Miss.'}`));
+    } else if (marks.gas) ok = true;
+    else {
+      const roll = roll20(rng) + saveOf(m, save);
+      ok = roll < spellDc(h);
+      line(s, dice(`${m.name} rolls ${roll} against DC ${spellDc(h)}. ${ok ? `It is ${e.note}.` : 'It resists.'}`));
+    }
+    if (!ok) continue;
+    caught += 1;
+    mark(m, h, name, { ...marks, save });
+    if (m.lost) { for (const id of m.holding.splice(0)) { s.units[id].heldBy = null; line(s, `${s.units[id].name} is free.`); } m.lost = false; }
+  }
+  if (pool && !caught) line(s, 'They blink, sway, and stay awake.');
+  if (!caught && e.conc) h.conc = null;
+}
+
+/** The start of a hero's turn. */
+function freshen(s, h) {
+  if (!h.fx?.length) return;
+  for (const f of h.fx) {
+    if (f.rounds) f.over = (f.rounds -= 1) <= 0;
+    const by = s.units[f.by];
+    if (f.tempEach) h.temp = Math.max(h.temp, by.mods[by.cast], 1);
+  }
+  h.fx = h.fx.filter(f => !f.over);
+}
+
+/** The start of a monster's turn: what hurts it, and whether it loses the turn. */
+function suffer(s, m, rng) {
+  for (const f of (m.fx ?? []).filter(x => x.zone)) {
+    const { zone } = SPELL_EFFECTS[f.spell];
+    const h = s.units[f.by];
+    const full = rollDice(zone.dice, rng);
+    const roll = zone.save ? roll20(rng) + saveOf(m, zone.save) : 0;
+    const saved = Boolean(zone.save) && roll >= spellDc(h);
+    wound(s, h, m, saved ? Math.floor(full / 2) : full, zone.type, zone.save ? `${f.spell}: ${m.name} rolls ${roll} against DC ${spellDc(h)}` : f.spell, false, rng);
+    if (m.hp <= 0) return true;
+  }
+  for (const f of (m.fx ?? []).filter(x => x.lose)) {
+    if (f.gas) {
+      const roll = roll20(rng) + saveOf(m, f.save);
+      const sick = roll < spellDc(s.units[f.by]);
+      line(s, dice(`${f.spell}: ${m.name} rolls ${roll} against DC ${spellDc(s.units[f.by])}. ${sick ? 'It retches and loses its turn.' : 'It holds its breath.'}`));
+      if (sick) return true;
+    } else if (!f.odds || rng() < f.odds) { line(s, `${m.name} is ${SPELL_EFFECTS[f.spell].note} and loses its turn.`); return true; }
+  }
+  return false;
+}
+
+/** The end of a monster's turn: what wears off, or what it shakes off. */
+function shake(s, m, rng) {
+  if (!m.fx?.length || m.hp <= 0) return;
+  for (const f of m.fx) {
+    if (f.rounds) f.over = (f.rounds -= 1) <= 0;
+    if (!f.again) continue;
+    const by = s.units[f.by];
+    const roll = roll20(rng) + saveOf(m, f.save);
+    f.over = roll >= spellDc(by);
+    line(s, dice(`${m.name} against ${f.spell}: ${roll} against DC ${spellDc(by)}. ${f.over ? 'It shakes it off.' : 'It holds.'}`));
+  }
+  loosen(s, m);
+}
+/** Takes off whatever is over, and frees a caster who has nobody left to concentrate on. */
+function loosen(s, m) {
+  const gone = (m.fx ?? []).filter(f => f.over && f.conc);
+  if (m.fx) m.fx = m.fx.filter(f => !f.over);
+  for (const f of gone) if (!alive(s).some(o => o.fx?.some(x => x.spell === f.spell && x.by === f.by))) s.units[f.by].conc = null;
+}
+
 function wound(s, h, foe, raw, type, lead, crit, rng, byWeapon = false) {
   const def = MONSTERS[foe.def];
+  const doom = foe.fx?.find(f => f.doom && f.by === h.id);
+  if (doom && raw > 0) raw += rollDice(doom.doom, rng);
   const none = def.immune?.includes(type);
   const half = !none && (def.resist?.includes(type) || (byWeapon && def.resistWeapons?.includes(type)));
   const twice = def.vulnerable?.includes(type);
@@ -394,6 +549,11 @@ function wound(s, h, foe, raw, type, lead, crit, rng, byWeapon = false) {
     if (refuses) foe.hp = 1;
   }
   line(s, dice(`${lead}. ${crit ? 'CRITICAL HIT' : 'Hit'} for ${dmg} ${type}${none ? ' (it can\'t be hurt by that)' : half ? ' (it resists, half damage)' : twice ? ' (double damage)' : ''}. ${refuses || (foe.hp > 0 ? `${foe.name}: ${foe.hp}/${foe.maxHp} HP.` : `${foe.name} is dead.`)}`));
+  if (foe.hp <= 0 || (dmg > 0 && has(foe, 'wakes'))) {
+    if (foe.hp > 0) line(s, `${foe.name} snaps out of it.`);
+    for (const f of foe.fx ?? []) f.over = foe.hp <= 0 || Boolean(f.wakes);
+    loosen(s, foe);
+  }
   if (foe.hp <= 0) for (const id of foe.holding.splice(0)) { s.units[id].heldBy = null; line(s, `${s.units[id].name} is free.`); }
 }
 
@@ -443,10 +603,11 @@ function monsterTurn(s, m, rng) {
     line(s, `${m.name}'s wounds close. It heals ${got} HP (${m.hp}/${m.maxHp}). Fire or acid would stop that.`);
   }
   m.burned = false;
+  if (suffer(s, m, rng)) return;
 
   if (def.burst) {
     // Whoever it is already drowning gets hurt first.
-    for (const id of m.holding) hurt(s, s.units[id], rollDice(def.burst.dice, rng), def.burst.type, `${def.burst.name} still has ${s.units[id].name}`);
+    for (const id of m.holding) hurt(s, s.units[id], rollDice(def.burst.dice, rng), def.burst.type, `${def.burst.name} still has ${s.units[id].name}`, rng);
     if (!standing(s).length) return;
     if (!m.burstReady) m.burstReady = 1 + Math.floor(rng() * 6) >= def.burst.recharge;
     if (m.burstReady && !m.holding.length) {
@@ -457,7 +618,7 @@ function monsterTurn(s, m, rng) {
         const roll = d20(rng, t.dodging && def.burst.save === 'dex', t.heldBy && def.burst.save === 'dex') + t.saves[def.burst.save];
         const ok = roll >= def.burst.dc;
         const full = rollDice(def.burst.dice, rng);
-        hurt(s, t, ok ? Math.floor(full / 2) : full, def.burst.type, `${def.burst.name}: ${t.name} rolls ${roll} against DC ${def.burst.dc} and ${ok ? 'takes half' : 'fails'}`);
+        hurt(s, t, ok ? Math.floor(full / 2) : full, def.burst.type, `${def.burst.name}: ${t.name} rolls ${roll} against DC ${def.burst.dc} and ${ok ? 'takes half' : 'fails'}`, rng);
         if (!ok && def.burst.grab && t.hp > 0 && !t.heldBy) { t.heldBy = m.id; m.holding.push(t.id); line(s, `${t.name} is caught, and restrained.`); }
       }
       return;
@@ -480,20 +641,37 @@ function monsterTurn(s, m, rng) {
     if (!t) return;
     first ??= t.id;
     const adv = t.heldBy || t.prone || m.inked > 0 || (def.packTactics && alive(s).length > 1) || (def.bloodFrenzy && t.hp < t.maxHp);
-    const roll = d20(rng, adv, t.dodging);
+    const roll = d20(rng, adv, t.dodging || has(m, 'clumsy') || has(t, 'unseen') || has(t, 'crossed'));
     const crit = roll === 20;
-    const hit = crit || (roll !== 1 && roll + a.hit >= t.ac);
+    let ac = armorOf(t) + (t.snapped === s.round ? 5 : 0);
+    let snap = false;
+    if (!crit && t.spells.some(x => SPELL_EFFECTS[x.name]?.auto) && t.snapped !== s.round && slotIndex(t, 1) >= 0 && roll !== 1 && roll + a.hit >= ac && roll + a.hit < ac + 5) {
+      t.slots[slotIndex(t, 1)] -= 1;
+      Object.assign(t, { snapped: s.round });
+      ac += 5;
+      snap = true;
+    }
+    const hit = crit || (roll !== 1 && roll + a.hit >= ac);
     if (!told) say(pick(def.prose[hit ? 'hit' : 'miss'], rng), t);
     told = true;
-    const lead = `${a.name}: ${roll}+${a.hit} = ${roll + a.hit} against ${t.name}'s AC ${t.ac}`;
+    const lead = `${a.name}: ${roll}+${a.hit} = ${roll + a.hit} against ${t.name}'s AC ${ac}`;
+    if (snap) line(s, `${t.name} throws up a Snapward just in time.`);
+    const copies = hit && t.fx?.find(f => f.images);
+    if (copies && roll20(rng) >= [0, 11, 8, 6][copies.images]) {
+      copies.images -= 1;
+      if (!copies.images) t.fx = t.fx.filter(f => f !== copies);
+      line(s, dice(`${lead}. It hits a copy, which pops.`));
+      continue;
+    }
     if (!hit) { line(s, dice(`${lead}. Miss.`)); continue; }
-    hurt(s, t, rollDice(a.dice, rng, { crit }), a.type, `${lead}. ${crit ? 'CRITICAL HIT' : 'Hit'}`);
-    if (a.extra && t.hp > 0) hurt(s, t, rollDice(a.extra.dice, rng, { crit }), a.extra.type, `And ${a.extra.type}`);
+    const blow = rollDice(a.dice, rng, { crit });
+    hurt(s, t, has(m, 'weak') ? Math.floor(blow / 2) : blow, a.type, `${lead}. ${crit ? 'CRITICAL HIT' : 'Hit'}`, rng);
+    if (a.extra && t.hp > 0) hurt(s, t, rollDice(a.extra.dice, rng, { crit }), a.extra.type, `And ${a.extra.type}`, rng);
     if (a.poison && t.hp > 0) {
       const save = roll20(rng) + t.saves.con;
       const ok = save >= a.poison.dc;
       const full = rollDice(a.poison.dice, rng);
-      hurt(s, t, ok ? Math.floor(full / 2) : full, 'poison', `Poison: ${t.name} rolls ${save} against DC ${a.poison.dc} and ${ok ? 'takes half' : 'fails'}`);
+      hurt(s, t, ok ? Math.floor(full / 2) : full, 'poison', `Poison: ${t.name} rolls ${save} against DC ${a.poison.dc} and ${ok ? 'takes half' : 'fails'}`, rng);
     }
     if (a.prone && t.hp > 0 && !t.prone) {
       const save = roll20(rng) + t.saves.str;
@@ -516,8 +694,8 @@ function prey(s, m, def, rng) {
   return list[weights.findIndex(w => (at -= w) < 0)] ?? list.at(-1);
 }
 
-function hurt(s, h, raw, type, lead) {
-  const half = h.resist === type || (h.raging && PHYSICAL.includes(type));
+function hurt(s, h, raw, type, lead, rng) {
+  const half = h.resist === type || ((h.raging || has(h, 'braced')) && PHYSICAL.includes(type));
   const dmg = half ? Math.floor(raw / 2) : raw;
   const soaked = Math.min(h.temp, dmg);
   h.temp -= soaked;
@@ -525,16 +703,62 @@ function hurt(s, h, raw, type, lead) {
   h.hp = Math.max(0, h.hp - (dmg - soaked));
   s.hurt += dmg;
   let end = `${h.name}: ${h.hp}/${h.maxHp} HP.`;
+  const life = h.hp <= 0 && h.fx?.find(f => f.last);
+  if (life) { h.hp = 1; h.fx = h.fx.filter(f => f !== life); end = `${h.name} should be down, and is not: 1 HP.`; }
   if (h.hp <= 0) {
     if (h.heldBy) letGo(s, h);
-    Object.assign(h, { raging: false, hidden: false, dodging: false, prone: false, spirit: false, called: null, dead: over >= h.maxHp });
+    Object.assign(h, { raging: false, hidden: false, dodging: false, prone: false, spirit: false, called: null, blade: null, dead: over >= h.maxHp });
     end = h.dead ? `${h.name} is killed outright.` : `${h.name} goes DOWN.`;
   }
   line(s, dice(`${lead} for ${dmg} ${type}${half ? ' (halved)' : ''}${soaked ? `, ${soaked} soaked by the ward` : ''}. ${end}`));
+  if (h.hp <= 0) {
+    drop(s, h);
+    const lost = (h.fx ?? []).filter(f => f.conc);
+    h.fx = [];
+    // Whoever kept a spell on them can use their concentration for something else.
+    for (const f of lost) if (!heroesOf(s).some(o => o.fx?.some(x => x.spell === f.spell && x.by === f.by))) s.units[f.by].conc = null;
+  }
+  else if (h.conc && dmg > 0) {
+    const dc = Math.max(10, Math.floor(dmg / 2));
+    const roll = roll20(rng) + h.saves.con;
+    if (roll < dc) { line(s, dice(`${h.name} rolls ${roll} against DC ${dc} and loses hold of ${h.conc}.`)); drop(s, h); }
+  }
 }
 
 // ── Playing by itself: companions, players who are away, and the odds ───────
 const mendWorth = (h, a) => averageDice(mendDice(h, h.spells.find(x => x.name === a.id)));
+/** The friend in the most trouble gets the shield. */
+const frontline = (s, ids) => ids.map(id => s.units[id]).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.ac - b.ac)[0]?.id;
+
+/** Roughly how much damage a lasting spell deals or prevents, to compare with simply attacking. */
+function effectWorth(s, h, name) {
+  const e = SPELL_EFFECTS[name];
+  if (e.conc && h.conc) return 0; // already keeping something up
+  const foes = alive(s);
+  const def = MONSTERS[s.monster];
+  if (foes.reduce((n, m) => n + m.hp, 0) < 20 && !e.friend?.aimed) return 0; // nearly over: just finish it
+  const threat = def.attacks.reduce((n, a) => n + averageDice(a.dice) * 0.55, 0);
+  const team = standing(s).length;
+  if (e.blade) return (averageDice(e.blade.dice) + h.mods[h.cast]) * 0.6 * 3;
+  if (e.zone) return averageDice(e.zone.dice) * Math.min(foes.length, e.zone.most) * 2;
+  if (e.friend) {
+    const f = e.friend;
+    if (f.aimed || f.braced) return 1;
+    if (f.temp) return f.temp * Math.min(team, f.most) * 0.6;
+    if (f.toHit) return Math.min(team, f.most);
+    if (f.haste) return 12;
+    if (f.images || f.unseen) return threat;
+    return threat * 0.5;
+  }
+  const f = e.foe;
+  const fresh = foes.filter(m => !m.fx?.length);
+  if (!fresh.length) return 0;
+  const lands = f.pool ? (Math.min(...fresh.map(m => m.hp)) <= 22 ? 1 : 0) : f.hits ? 0.55 : Math.min(0.95, Math.max(0.05, (spellDc(h) - 1 - saveOf(foes[0], f.save)) / 20));
+  const each = f.lose ? threat * (f.odds ?? 1) * (f.rounds ? 1 : f.wakes ? 1.2 : 2) : f.clumsy ? threat * 0.7 + team * 0.5 : f.open ? team * 1.5 : f.weak ? threat : 6;
+  const caught = f.pool ? Math.max(1, Math.floor(22 / fresh[0].maxHp)) : f.most;
+  return lands * each * Math.min(fresh.length, caught);
+}
+
 /** A sensible turn for the hero whose turn it is. */
 export function autoTurn(s) {
   const h = current(s);
@@ -565,12 +789,18 @@ export function autoTurn(s) {
   if (steady) return { ...turn, action: { type: 'spell', id: steady.id, target: patient.id } };
   if (patient) return { ...turn, action: { type: 'help', target: patient.id } };
 
-  const chance = bonusToHit => Math.min(0.95, Math.max(0.05, (21 + bonusToHit - def.ac) / 20)) ** (h.heldBy || foe.inked ? 2 : 1);
+  const chance = bonusToHit => {
+    const p = Math.min(0.95, Math.max(0.05, (21 + bonusToHit - def.ac) / 20));
+    const adv = has(h, 'unseen') || has(h, 'aimed') || has(foe, 'open');
+    const dis = h.heldBy || foe.inked;
+    return Boolean(adv) === Boolean(dis) ? p : adv ? 1 - (1 - p) ** 2 : p * p;
+  };
   const cut = (type, weapon) => (def.immune?.includes(type) ? 0 : def.resist?.includes(type) || (weapon && def.resistWeapons?.includes(type)) ? 0.5 : def.vulnerable?.includes(type) ? 2 : 1);
   const worth = a => {
     if (a.type === 'attack') { const w = WEAPONS[a.id]; const mod = weaponMod(h, w); return h.attacks * chance(mod + h.prof + edge(h)) * (averageDice(w.dice) + mod + edge(h)) * cut(w.type, true); }
     if (a.type !== 'spell' || a.mends) return 0;
     const spell = h.spells.find(x => x.name === a.id);
+    if (spell.effect) return effectWorth(s, h, spell.name);
     const avg = averageDice(cantripDice(spell, h.level));
     if (spell.summon) return h.called ? 0 : avg * 2;
     const mod = h.mods[h.cast];
@@ -580,7 +810,7 @@ export function autoTurn(s) {
   };
   const best = actions.map(a => ({ a, w: worth(a) })).sort((x, y) => y.w - x.w)[0];
   if (h.heldBy && (21 + h.escape - holdDc(s, h)) / 20 >= 0.4 && h.hp <= h.maxHp * 0.6) return { ...turn, action: { type: 'escape' } };
-  return { ...turn, action: { type: best.a.type, id: best.a.id, target: best.a.targets.includes(foe.id) ? foe.id : best.a.targets[0] } };
+  return { ...turn, action: { type: best.a.type, id: best.a.id, target: best.a.targets.includes(foe.id) ? (best.a.effect ? best.a.targets.map(id => s.units[id]).sort((x, y) => y.hp - x.hp)[0].id : foe.id) : best.a.effect ? frontline(s, best.a.targets) : best.a.targets[0] } };
 }
 
 /** How often this party would win, from 0 to 1, if everyone played sensibly. */

@@ -48,7 +48,8 @@ describe('loadout', () => {
     expect(spell('Flare Cone')).toMatchObject({ dice: '3d6', type: 'fire', save: 'dex', half: true });
     expect(spell('Force Darts')).toMatchObject({ auto: true });
     expect(spell('Soft Landing')).toBeNull();
-    expect(spell('Mark the Doomed')).toBeNull();
+    expect(spell('Mark the Doomed')).toMatchObject({ effect: true });
+    expect(availableLoadout({ ...cleric, spells: ['Rally', 'Mark the Doomed'] }).spells.map(s => s.name)).toEqual(['Judgment Light']); // those need a party fight
   });
 });
 

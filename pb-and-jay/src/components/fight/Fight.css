@@ -62,6 +62,7 @@
 
 .fight-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.6rem; font-size: 0.88rem; }
 .fight-bar .btn { min-height: 40px; }
+.fight-bar__trader { width: 100%; color: #9aa0b8; }
 .fight-bar .fight-error { margin: 0; width: 100%; }
 
 .fight-start { display: flex; flex-direction: column; gap: 0.6rem; border: 1px solid rgba(255, 200, 87, 0.35); border-radius: 8px; padding: 0.8rem; margin-bottom: 0.8rem; }
@@ -117,6 +118,7 @@
   .gameboard-page--fight .fight-card__bar { display: block; margin-top: 2px; }
   .gameboard-page--fight .fight-tag { display: block; position: absolute; left: 50%; top: -9px; transform: translateX(-50%); padding: 0 5px 3px; border-radius: 4px; font: 600 12px/1.35 system-ui, sans-serif; color: #fff; white-space: nowrap; background: linear-gradient(90deg, var(--bar) var(--share), rgba(255, 255, 255, 0.25) 0) bottom / 100% 3px no-repeat, rgba(8, 12, 32, 0.82); }
   .gameboard-page--fight .fight-tag b { color: #ffd866; }
+  .gameboard-page--fight .fight-tag i { display: block; font-size: 10px; font-style: normal; color: #9fe3a8; }
   .gameboard-page--fight .fight-foe--aim .fight-tag { outline: 2px solid #ffd866; }
   .gameboard-page--fight .fight-foe--aim::after { content: none; }
 

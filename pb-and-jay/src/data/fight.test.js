@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { SPELLS } from '../../server/spellData';
-import { autoTurn, createFight, current, describeFight, fairCount, heroesOf, hpAfter, isDown, monstersOf, options, takeTurn, winChance } from './fight';
+import { armorOf, autoTurn, createFight, current, describeFight, fairCount, heroesOf, hpAfter, isDown, monstersOf, notesOn, options, takeTurn, winChance } from './fight';
 import { MONSTERS } from './monsters';
 
 const seeded = n => () => { n = (n * 1664525 + 1013904223) % 4294967296; return n / 4294967296; };
@@ -212,7 +212,7 @@ describe('campaign fights', () => {
     for (const monster of Object.keys(MONSTERS)) {
       for (const level of [1, 6, 12]) {
         for (let n = 0; n < 4; n++) {
-          const characters = party().map(c => ({ ...c, level, spells: SPELLS.filter(x => x.classes?.some(k => k.toLowerCase() === c.class)).map(x => x.name), maxHp: 12 * level, hp: 12 * level, isAiCharacter: false }));
+          const characters = party().map(c => ({ ...c, level, spells: SPELLS.filter(x => n % 2 || x.classes?.some(k => k.toLowerCase() === c.class)).map(x => x.name), maxHp: 12 * level, hp: 12 * level, isAiCharacter: false }));
           let s = createFight({ characters, spellbook: SPELLS, monster, count: 1 + (n % 2) }, rng);
           while (s.status === 'active') {
             // anything on the list has to be allowed, not only the sensible choice
@@ -286,6 +286,62 @@ describe('campaign fights', () => {
       expect(autoTurn(s).action).toEqual({ type: 'spell', id: 'Mend Flesh', target: 'fighter' });
       expect(autoTurn(clinic({ hp: 0, failed: 2 }, { slots: [0], others: { powerUses: 0 } })).action.id).toBe('Stabilize');
       expect(autoTurn(clinic({ hp: 11 })).action.id).not.toBe('Mend Flesh');
+    });
+  });
+
+  describe('lasting spells', () => {
+    /** A wizard's turn with every spell in the book, beside a fighter. */
+    const ring = (monster = 'thug', count = 2, rng = seeded(1)) => {
+      const s = createFight({ characters: [hero('wizard', { level: 9, maxHp: 60, hp: 60, spells: SPELLS.map(x => x.name) }), hero('fighter', { maxHp: 60, hp: 60 })], spellbook: SPELLS, monster, count }, rng);
+      const { wizard, fighter } = s.units;
+      Object.assign(s, { status: 'active', turn: s.order.indexOf('wizard') });
+      for (const h of [wizard, fighter]) Object.assign(h, { hp: 60, prone: false, heldBy: null });
+      wizard.slots = [4, 3, 3, 3, 1];
+      return s;
+    };
+    const castIt = (s, id, target, rng = always(3)) => takeTurn(s, { action: { type: 'spell', id, target } }, rng);
+    const names = s => options(s).actions.map(a => a.id);
+
+    it('roots monsters: they miss more, and are easier to hit', () => {
+      const s = castIt(ring(), 'Root Snare');
+      expect(said(s)).toMatch(/It is rooted/);
+      expect(s.units.wizard.conc).toBe('Root Snare');
+      expect(notesOn(s.units.m1)).toEqual(['rooted']);
+      expect(names({ ...s, turn: s.order.indexOf('wizard') })).not.toContain('Root Snare');
+    });
+
+    it('takes turns away, but not from what it cannot work on', () => {
+      expect(said(castIt(ring(), 'Lockstep', 'm1'))).toMatch(/Thug 1 is frozen and loses its turn/);
+      expect(names(ring('wolf'))).not.toContain('Lockstep');
+      expect(names(ring('zombie'))).not.toContain('Fit of Giggles');
+      expect(names(ring('zombie'))).toContain('Ward Against the Crossed');
+      expect(names(ring('wolf'))).not.toContain('Ward Against the Crossed');
+    });
+
+    it('wakes a sleeper that gets hurt', () => {
+      const s = castIt(ring('goblin', 2), 'Deep Still', undefined, always(15));
+      const id = ['m1', 'm2'].find(m => s.units[m].fx?.length);
+      s.turn = s.order.indexOf('fighter');
+      expect(said(takeTurn(s, { action: { type: 'attack', id: 'longsword', target: id } }, always(12)))).toMatch(/snaps out of it|is dead/);
+    });
+
+    it('keeps only one concentration spell going', () => {
+      const s = castIt(ring(), 'Rally');
+      expect(s.units.fighter.fx).toHaveLength(1);
+      s.turn = s.order.indexOf('wizard');
+      const next = castIt(s, 'Shard Cloud', 'm1');
+      expect(next.units.fighter.fx).toEqual([]);
+      expect(said(next)).toMatch(/Shard Cloud\. Hit for \d+ slashing/);
+    });
+
+    it('shields: better armor, borrowed HP, one last chance', () => {
+      expect(armorOf(castIt(ring(), 'Hidebound', 'fighter').units.fighter)).toBe(16);
+      const s = castIt(ring('giantRat', 1), 'One Life Left', 'fighter');
+      expect(notesOn(s.units.fighter)).toEqual(['one life left']);
+      s.units.fighter.hp = 1;
+      Object.assign(s, { order: ['wizard', 'm1', 'fighter'], turn: 0 });
+      const after = Array.from({ length: 30 }, (_, i) => takeTurn(s, { action: { type: 'defend' } }, seeded((i + 1) * 98765431))).find(x => /should be down/.test(said(x)));
+      expect(after.units.fighter.hp).toBe(1);
     });
   });
 
