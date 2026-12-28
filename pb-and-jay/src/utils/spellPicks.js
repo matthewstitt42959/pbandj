@@ -1,4 +1,4 @@
-import { averageDice, toBattleSpell } from '../data/bossBattle';
+import { CLASS_KITS, averageDice, toBattleSpell } from '../data/bossBattle';
 import { getCasterInfo } from '../data/casterProgression';
 import { describeSpells } from './spellBook';
 
@@ -39,12 +39,14 @@ export function pickForMe({ class: cls, level }, chosen, book) {
   const known = new Set(describeSpells(chosen, book).flatMap(([, list]) => list.map(s => s.name)));
   const types = new Set();
   const added = [];
+  const healer = CLASS_KITS[cls.toLowerCase()]?.power === 'healingWord';
   const fill = (pool, room) => {
     for (let left = room; left > 0; left--) {
       const open = pool.filter(s => !known.has(s.name));
       const lacksStory = room > 1 && left === 1 && !pool.some(s => known.has(s.name) && spellUse(s) === 'story');
       const worth = s => {
         const b = toBattleSpell(s);
+        if (b?.mends) return b.mends === 'heal' && healer && !types.has('healing') ? 90 : 5; // a healer takes one good heal first
         return lacksStory ? (b ? 0 : 1) : b ? 10 + averageDice(b.dice) * (b.rays ?? 1) * (types.has(b.type) ? 0.5 : 1) : 0;
       };
       const best = open.sort((a, b) => worth(b) - worth(a))[0];

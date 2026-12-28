@@ -8,7 +8,7 @@
 // happened, in order: the server turns each one into a post.
 import { POTIONS, gearOf } from './shop.js';
 import {
-  POWERS, WEAPONS, averageDice, availableLoadout, buildHero, cantripDice, rollDice, signed, slotIndex, weaponMod,
+  POWERS, WEAPONS, averageDice, availableLoadout, buildHero, cantripDice, mendDice, rollDice, signed, slotIndex, weaponMod,
 } from './bossBattle.js';
 import { MONSTERS } from './monsters.js';
 
@@ -31,15 +31,17 @@ const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 /** A campaign character, ready to fight. The saved character is not changed. */
 function heroUnit(character, spellbook, rested) {
   const hero = buildHero(character);
-  const kit = availableLoadout(spellbook?.length ? { ...character, spellbook } : character);
+  const kit = availableLoadout(spellbook?.length ? { ...character, spellbook } : character, true);
   const skill = (key, ability) => hero.mods[ability] + ((character.skills?.[key] ?? 0) > 0 ? hero.prof : 0);
   const area = name => /\b(?:each|every|all) (?:creature|target|enem)|creatures (?:in|within)/i.test((spellbook ?? []).find(s => s.name === name)?.description ?? '');
   const gear = gearOf(character.gear);
+  // Healing Word already is the quick heal, so knowing a quick mending spell makes that one stronger.
+  const quick = hero.power === 'healingWord' ? kit.spells.find(s => s.quick && s.level === 1 && !s.everyone) : null;
   return {
     ...hero, edge: gear.edge, ac: hero.ac + gear.armor, id: character.id, kind: 'hero', ownerId: character.userId, ai: Boolean(character.isAiCharacter),
     hp: rested ? hero.maxHp : Math.min(hero.maxHp, Math.max(0, character.hp ?? hero.maxHp)),
     powerUses: Math.min(99, hero.powerUses), // Infinity doesn't survive being saved
-    weapons: [...new Set([...kit.weapons, ...gear.weapons])], spells: kit.spells.map(s => ({ ...s, ...(!s.summon && area(s.name) && { area: true }) })),
+    weapons: [...new Set([...kit.weapons, ...gear.weapons])], ...(quick && { word: { name: quick.name, dice: quick.dice } }), spells: kit.spells.filter(s => s !== quick).map(s => ({ ...s, ...(!s.summon && !s.mends && area(s.name) && { area: true }) })),
     escape: Math.max(skill('athletics', 'str'), skill('acrobatics', 'dex')), medicine: skill('medicine', 'wis'),
     heldBy: null, dodging: false, stable: false, dead: false, saved: 0, failed: 0,
   };
@@ -96,6 +98,11 @@ export function options(s) {
     for (const spell of h.spells) {
       if (spell.level > 0 && slotIndex(h, spell.level) < 0) continue;
       if (spell.summon && h.called?.name === spell.name) continue;
+      if (spell.mends) {
+        const helped = needing(s, h, spell).map(o => o.id);
+        if (helped.length) actions.push({ type: 'spell', mends: spell.mends, id: spell.name, name: spell.name, targets: spell.everyone ? [] : helped });
+        continue;
+      }
       actions.push({ type: 'spell', id: spell.name, name: spell.name, targets: spell.summon || spell.area ? [] : foes });
     }
   }
@@ -111,9 +118,25 @@ export function options(s) {
   if (ready) {
     const hurt = [h, ...others].filter(o => o.hp < o.maxHp).map(o => o.id);
     const targets = HEALS_OTHERS.includes(h.power) ? hurt : [];
-    if (!HEALS_OTHERS.includes(h.power) || targets.length) bonus = { ...POWERS[h.power], text: POWERS[h.power].text.replace(/^Bonus action[.,]\s*/, ''), targets };
+    if (!HEALS_OTHERS.includes(h.power) || targets.length) bonus = { ...POWERS[h.power], text: `${POWERS[h.power].text.replace(/^Bonus action[.,]\s*/, '')}${h.word ? ` ${h.word.name} adds ${h.word.dice}.` : ''}`, targets };
   }
   return { actions, bonus };
+}
+
+/** Who a mending spell would do something for. */
+function needing(s, h, spell) {
+  const all = heroesOf(s);
+  if (spell.mends === 'raise') return all.filter(o => o.dead);
+  if (spell.mends === 'steady') return all.filter(o => isDown(o) && !o.stable);
+  return all.filter(o => !o.dead && o.hp < o.maxHp);
+}
+/** Whether there is a slot left for this action after a healing word as the bonus. */
+function bothSlots(h, action) {
+  const level = action.type === 'spell' ? h.spells.find(x => x.name === action.id).level : 0;
+  if (!level || h.power !== 'healingWord') return true;
+  const slots = [...h.slots];
+  slots[slotIndex(h, 1)] -= 1;
+  return slotIndex({ slots }, level) >= 0;
 }
 
 // ── Playing a turn ──────────────────────────────────────────────────────────
@@ -132,6 +155,7 @@ export function takeTurn(prev, turn, rng = Math.random) {
   let bonusTarget;
   if (turn.bonus) {
     if (!bonus) return { error: 'You have no bonus action to use.' };
+    if (!bothSlots(current(prev), action)) return { error: `You only have a spell slot for one of those: ${bonus.name} or ${action.name}.` };
     bonusTarget = choose1(bonus.targets, turn.bonus.target);
     if (bonusTarget === undefined) return { error: `Pick who gets ${bonus.name}.` };
   }
@@ -217,7 +241,7 @@ const TOLD = {
   },
 };
 function narrate(before, s, h, action, rng) {
-  if (action.type !== 'attack' && action.type !== 'spell') return;
+  if ((action.type !== 'attack' && action.type !== 'spell') || action.mends) return;
   const lost = alive(before).map(m => ({ m: s.units[m.id], by: m.hp - s.units[m.id].hp })).sort((a, b) => b.by - a.by)[0];
   if (action.type === 'spell' && h.called?.name === action.id && before.units[h.id].called?.name !== action.id) return; // calling a spirit has its own line
   const kind = action.type === 'spell' ? 'spell' : WEAPONS[action.id].ranged ? 'ranged' : 'melee';
@@ -236,7 +260,7 @@ function spendPower(s, h, targetId, rng) {
     case 'rage': h.raging = true; line(s, `${h.name} stops holding it in. RAGE.`); break;
     case 'secondWind': heal(s, h, `1d10+${h.level}`, `${h.name} finds a second wind`, rng); break;
     case 'layOnHands': heal(s, t, `1d1+${h.level * 5 - 1}`, `${h.name} presses a hand to the wound`, rng); break;
-    case 'healingWord': h.slots[slotIndex(h, 1)] -= 1; heal(s, t, `2d4+${Math.max(0, h.mods[h.cast])}`, `${h.name} speaks a healing word`, rng); break;
+    case 'healingWord': h.slots[slotIndex(h, 1)] -= 1; heal(s, t, [`2d4+${Math.max(0, h.mods[h.cast])}`, h.word?.dice], `${h.name} speaks a healing word`, rng); break;
     case 'mark': h.marked = true; line(s, `${h.name} marks the target. Every hit will bite deeper.`); break;
     case 'spirit': h.spirit = true; line(s, `${h.name} pulls a bound spirit through the seam.`); break;
     case 'surge': h.surging = true; line(s, `Magic floods up in ${h.name}. Spell attacks have advantage.`); break;
@@ -252,7 +276,7 @@ function spendPower(s, h, targetId, rng) {
 }
 
 function heal(s, t, amount, lead, rng) {
-  const got = Math.min(t.maxHp - t.hp, rollDice(amount, rng));
+  const got = Math.min(t.maxHp - t.hp, [amount].flat().filter(Boolean).reduce((n, d) => n + rollDice(d, rng), 0));
   const wasDown = t.hp <= 0;
   t.hp += got;
   Object.assign(t, { stable: false, saved: 0, failed: 0 });
@@ -303,6 +327,18 @@ function spirits(s, h, targetId, rng) {
   }
 }
 
+function mend(s, h, spell, targetId, rng) {
+  const needy = needing(s, h, spell);
+  const t = s.units[targetId];
+  if (!spell.everyone && !needy.includes(t)) { line(s, `${h.name} casts ${spell.name}, but ${t.name} no longer needs it.`); return; } // a healing word got there first
+  if (spell.mends === 'steady') { t.stable = true; line(s, `${h.name} casts ${spell.name}. ${t.name} is stable, but still out.`); }
+  else if (spell.mends === 'raise') { Object.assign(t, { dead: false, hp: 1, stable: false, saved: 0, failed: 0 }); line(s, `${h.name} casts ${spell.name}. ${t.name} gasps and is back: 1/${t.maxHp} HP.`); }
+  else if (spell.everyone) {
+    line(s, `${h.name} casts ${spell.name}.`);
+    for (const o of needy.sort((a, b) => a.hp - b.hp).slice(0, 6)) heal(s, o, mendDice(h, spell), 'Warmth spreads', rng);
+  } else heal(s, t, mendDice(h, spell), `${h.name} casts ${spell.name}`, rng);
+}
+
 function cast(s, h, spell, targetId, rng) {
   if (spell.level > 0) h.slots[slotIndex(h, spell.level)] -= 1;
   if (spell.summon) {
@@ -310,6 +346,7 @@ function cast(s, h, spell, targetId, rng) {
     line(s, `${h.name} casts ${spell.name}. The seam tears and a ${spell.summon} spirit climbs through.`);
     return;
   }
+  if (spell.mends) { mend(s, h, spell, targetId, rng); return; }
   const toHit = h.prof + h.mods[h.cast] + edge(h);
   const amount = cantripDice(spell, h.level);
   const mark = crit => (h.marked ? rollDice('1d6', rng, { crit }) : 0);
@@ -497,10 +534,11 @@ function hurt(s, h, raw, type, lead) {
 }
 
 // ── Playing by itself: companions, players who are away, and the odds ───────
+const mendWorth = (h, a) => averageDice(mendDice(h, h.spells.find(x => x.name === a.id)));
 /** A sensible turn for the hero whose turn it is. */
 export function autoTurn(s) {
   const h = current(s);
-  const { actions, bonus } = options(s);
+  const { actions: all, bonus } = options(s);
   const friends = heroesOf(s).filter(o => !o.dead);
   const foes = alive(s).sort((a, b) => a.hp - b.hp);
   const holder = foes.find(f => friends.some(o => o.heldBy === f.id));
@@ -514,14 +552,24 @@ export function autoTurn(s) {
       if (weakest.hp / weakest.maxHp <= 0.35) turn.bonus = { target: weakest.id };
     } else if (h.power !== 'secondWind' || h.hp <= h.maxHp / 2) turn.bonus = {};
   }
+  const actions = turn.bonus ? all.filter(a => bothSlots(h, a)) : all;
+  // Whoever is down or nearly there comes first, unless the healing word is already on its way.
+  const heals = actions.filter(a => a.mends);
+  const needy = friends.filter(o => o.id !== turn.bonus?.target && o.hp <= o.maxHp * 0.35).sort((a, b) => a.hp - b.hp);
+  const cure = (needy.length > 1 && heals.find(a => a.mends === 'heal' && !a.targets.length))
+    || (needy.length && heals.filter(a => a.mends === 'heal' && a.targets.length).sort((a, b) => mendWorth(h, b) - mendWorth(h, a))[0])
+    || heals.find(a => a.mends === 'raise');
+  if (cure) return { ...turn, action: { type: 'spell', id: cure.id, target: needy.find(o => cure.targets.includes(o.id))?.id ?? cure.targets[0] } };
   const patient = friends.filter(o => isDown(o) && !o.stable && o.failed >= 2 && o.id !== turn.bonus?.target)[0];
+  const steady = heals.find(a => a.mends === 'steady' && a.targets.includes(patient?.id));
+  if (steady) return { ...turn, action: { type: 'spell', id: steady.id, target: patient.id } };
   if (patient) return { ...turn, action: { type: 'help', target: patient.id } };
 
   const chance = bonusToHit => Math.min(0.95, Math.max(0.05, (21 + bonusToHit - def.ac) / 20)) ** (h.heldBy || foe.inked ? 2 : 1);
   const cut = (type, weapon) => (def.immune?.includes(type) ? 0 : def.resist?.includes(type) || (weapon && def.resistWeapons?.includes(type)) ? 0.5 : def.vulnerable?.includes(type) ? 2 : 1);
   const worth = a => {
     if (a.type === 'attack') { const w = WEAPONS[a.id]; const mod = weaponMod(h, w); return h.attacks * chance(mod + h.prof + edge(h)) * (averageDice(w.dice) + mod + edge(h)) * cut(w.type, true); }
-    if (a.type !== 'spell') return 0;
+    if (a.type !== 'spell' || a.mends) return 0;
     const spell = h.spells.find(x => x.name === a.id);
     const avg = averageDice(cantripDice(spell, h.level));
     if (spell.summon) return h.called ? 0 : avg * 2;

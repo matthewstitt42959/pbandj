@@ -212,15 +212,17 @@ describe('campaign fights', () => {
     for (const monster of Object.keys(MONSTERS)) {
       for (const level of [1, 6, 12]) {
         for (let n = 0; n < 4; n++) {
-          const characters = party().map(c => ({ ...c, level, maxHp: 12 * level, hp: 12 * level, isAiCharacter: false }));
+          const characters = party().map(c => ({ ...c, level, spells: SPELLS.filter(x => x.classes?.some(k => k.toLowerCase() === c.class)).map(x => x.name), maxHp: 12 * level, hp: 12 * level, isAiCharacter: false }));
           let s = createFight({ characters, spellbook: SPELLS, monster, count: 1 + (n % 2) }, rng);
           while (s.status === 'active') {
             // anything on the list has to be allowed, not only the sensible choice
             const { actions, bonus } = options(s);
             const a = actions[Math.floor(rng() * actions.length)];
             const turn = n < 2 ? autoTurn(s) : { action: { ...a, target: a.targets[0] }, ...(bonus && rng() < 0.5 && { bonus: { target: bonus.targets[0] } }) };
-            s = takeTurn(s, turn, rng);
-            expect(s.error).toBeUndefined();
+            let next = takeTurn(s, turn, rng);
+            if (n >= 2 && /only have a spell slot for one/.test(next.error)) next = takeTurn(s, { action: turn.action }, rng);
+            expect(next.error).toBeUndefined();
+            s = next;
             for (const u of [...heroesOf(s), ...monstersOf(s)]) { expect(u.hp).toBeGreaterThanOrEqual(0); expect(u.hp).toBeLessThanOrEqual(u.maxHp); }
             for (const h of heroesOf(s)) if (h.heldBy) { expect(isDown(h)).toBe(false); expect(s.units[h.heldBy].holding).toContain(h.id); }
           }
@@ -228,6 +230,64 @@ describe('campaign fights', () => {
       }
     }
   }, 30000);
+
+  describe('healing spells', () => {
+    /** A cleric's turn, with the fighter hurt, down or dead. */
+    const clinic = (friend, { level = 1, slots, others = {} } = {}) => {
+      const spells = SPELLS.filter(x => x.classes?.includes('Cleric')).map(x => x.name);
+      const s = createFight({ characters: [hero('cleric', { level, spells }), hero('fighter')], spellbook: SPELLS, monster: 'zombie' }, seeded(1));
+      Object.assign(s, { status: 'active', turn: s.order.indexOf('cleric') });
+      Object.assign(s.units.cleric, { hp: 12, ...(slots && { slots }), ...others });
+      Object.assign(s.units.fighter, { hp: 12, ...friend });
+      return s;
+    };
+    const castIt = (s, id, target, more) => takeTurn(s, { action: { type: 'spell', id, target }, ...more }, always(10));
+    const has = (s, id) => options(s).actions.some(a => a.id === id);
+
+    it('mends a friend, gets the fallen up, and costs a slot', () => {
+      const s = clinic({ hp: 0, failed: 2 });
+      const next = castIt(s, 'Mend Flesh', 'fighter');
+      expect(said(next)).toMatch(/cleric casts Mend Flesh. fighter recovers \d+ HP .* and gets back up/);
+      expect(next.units.cleric.slots[0]).toBe(s.units.cleric.slots[0] - 1);
+      expect(castIt(s, 'Mend Flesh', 'm1').error).toBeTruthy();
+      expect(has(clinic({}), 'Mend Flesh')).toBe(false); // nobody needs it
+      expect(has(clinic({ hp: 0, dead: true }), 'Mend Flesh')).toBe(false);
+    });
+
+    it('heals everyone at once, and brings back the dead', () => {
+      const all = castIt(clinic({ hp: 0 }, { level: 9, others: { hp: 3 } }), 'Wide Mend');
+      expect(said(all).match(/recovers/g)).toHaveLength(2);
+      const back = clinic({ hp: 0, dead: true, failed: 3 }, { level: 9 });
+      expect(said(castIt(back, 'One More Breath', 'fighter'))).toMatch(/fighter gasps and is back: 1\/12/);
+      expect(has(clinic({ hp: 0 }, { level: 9 }), 'One More Breath')).toBe(false); // down is not dead
+      expect(has(back, 'Second Wind')).toBe(false); // takes an hour
+    });
+
+    it('stops the dying with Stabilize, no dice needed', () => {
+      const next = castIt(clinic({ hp: 0, failed: 2 }), 'Stabilize', 'fighter');
+      expect(said(next)).toMatch(/fighter is stable, but still out/);
+    });
+
+    it('makes a healing word stronger for whoever knows Quick Mend', () => {
+      const s = clinic({ hp: 1 });
+      expect(has(s, 'Quick Mend')).toBe(false);
+      expect(options(s).bonus.text).toMatch(/Quick Mend adds 1d4/);
+    });
+
+    it('does not spend one slot twice', () => {
+      const s = clinic({ hp: 0 }, { slots: [1] });
+      expect(castIt(s, 'Mend Flesh', 'fighter', { bonus: { target: 'cleric' } }).error).toBeTruthy(); // the cleric is not hurt
+      expect(castIt(s, 'Mend Flesh', 'fighter', { bonus: { target: 'fighter' } }).error).toMatch(/only have a spell slot for one/);
+      expect(takeTurn(s, autoTurn(s), always(10)).error).toBeUndefined();
+    });
+
+    it('is what a companion does when a friend is down', () => {
+      const s = clinic({ hp: 0, failed: 2 }, { others: { powerUses: 0 } });
+      expect(autoTurn(s).action).toEqual({ type: 'spell', id: 'Mend Flesh', target: 'fighter' });
+      expect(autoTurn(clinic({ hp: 0, failed: 2 }, { slots: [0], others: { powerUses: 0 } })).action.id).toBe('Stabilize');
+      expect(autoTurn(clinic({ hp: 11 })).action.id).not.toBe('Mend Flesh');
+    });
+  });
 
   it('is a real fight for a new party, in both directions', () => {
     const odds = (monster, count) => winChance({ characters: party(), spellbook: SPELLS, monster, count }, 150, seeded(3));

@@ -37,6 +37,12 @@ describe('loadout', () => {
   });
 
   it('reads damage spells from the wiki text and skips the rest', () => {
+    const cleric = { name: 'C', class: 'cleric', level: 1, maxHp: 10, abilityScores: { wis: 16 }, spells: ['Mend Flesh', 'Stabilize'] };
+    expect(availableLoadout(cleric).spells.map(s => s.name)).toEqual(['Judgment Light', 'Mend Flesh']); // alone, there is nobody to stabilize
+    let b = createBattle(cleric, { weapons: ['mace'], spells: ['Mend Flesh'] }, () => 0.5);
+    b.hero.hp = 1;
+    b = act(b, { type: 'spell', id: 'Mend Flesh' }, () => 0.5);
+    expect(b.events[0]).toMatchObject({ kind: 'heal', amount: 8 });
     const spell = name => toBattleSpell(SPELLS.find(s => s.name === name));
     expect(spell('Frost Needle')).toMatchObject({ dice: '1d8', type: 'cold', save: null });
     expect(spell('Flare Cone')).toMatchObject({ dice: '3d6', type: 'fire', save: 'dex', half: true });

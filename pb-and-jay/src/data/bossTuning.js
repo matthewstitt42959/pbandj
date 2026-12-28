@@ -41,7 +41,7 @@ export function playOut(character, skill, rng, bossHp, foe = CONDUCTOR) {
   const opts = availableLoadout(character);
   const summon = skill === 'caller' ? bestSummon(opts) : null;
   const byDamage = [...opts.weapons].sort((a, b) => averageDice(WEAPONS[b].dice) - averageDice(WEAPONS[a].dice));
-  const spellRank = opts.spells.filter(s => !s.summon).sort((a, b) => b.level - a.level || averageDice(b.dice) - averageDice(a.dice));
+  const spellRank = opts.spells.filter(s => !s.summon && !s.mends).sort((a, b) => b.level - a.level || averageDice(b.dice) - averageDice(a.dice));
   const cantrip = spellRank.find(s => s.level === 0);
   const nuke = summon ? cantrip : spellRank.find(s => s.level > 0 && (s.half || !s.save)) ?? cantrip;
   const expert = skill === 'expert' || skill === 'caller';

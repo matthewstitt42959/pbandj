@@ -26,6 +26,11 @@ describe('picking spells', () => {
     expect(wizard.map(spellUse).sort()).toEqual(['fight', 'fight', 'story']);
   });
 
+  it('gives a healer a heal', () => {
+    for (const cls of ['Cleric', 'Druid', 'Bard']) expect(pickForMe({ class: cls, level: 2 }, [], SPELLS).map(s => s.name)).toContain('Mend Flesh');
+    expect(spellUse(SPELLS.find(s => s.name === 'Mend Flesh'))).toBe('fight');
+  });
+
   it('knows who has nothing to pick', () => {
     expect(picksLeft({ class: 'Rogue', level: 3, spells: [] })).toBe(0);
     expect(picksLeft({ class: 'Wizard', level: 2, spells: [] })).toBe(5);

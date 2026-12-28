@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { WEAPONS } from '../../data/bossBattle';
+import { WEAPONS, mendDice } from '../../data/bossBattle';
 import { autoTurn, current, options } from '../../data/fight';
 import { POTIONS } from '../../data/shop';
 import { MONSTERS } from '../../data/monsters';
@@ -35,23 +35,24 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
   const action = actions.find(a => key(a) === choice) ?? actions.find(a => key(a) === key(best.action)) ?? actions[0];
   const label = a => (key(a) === key(best.action) ? `★ ${a.name}` : a.name);
   const withBonus = Boolean(bonus) && (useBonus ?? Boolean(best.bonus));
-  const group = type => actions.filter(a => a.type === type);
+  const isHeal = a => Boolean(a.mends) || a.type === 'potion';
+  const group = type => actions.filter(a => a.type === type && !isHeal(a));
   const name = id => { const u = state.units[id]; const n = u.kind === 'monster' && u.name.match(/^(.*) (\d+)$/); if (n) return `#${n[2]} (${u.hp}/${u.maxHp} HP)`; return `${u.id === h.id ? 'Yourself' : u.name} (${u.hp}/${u.maxHp})`; };
   const spell = action.type === 'spell' ? h.spells.find(s => s.name === action.id) : null;
   const about = {
     attack: () => { const w = WEAPONS[action.id]; return `${w.dice}${h.edge ? `+${h.edge}` : ''} ${w.type}${h.attacks > 1 ? `, ${h.attacks} attacks` : ''}`; },
-    spell: () => (spell.summon ? 'Calls a spirit that attacks every turn.' : `${spell.dice} ${spell.type}${spell.rays > 1 ? `, ${spell.rays} times` : ''}${spell.area ? ', hits every monster' : ''}${spell.level ? `, uses a level ${spell.level} slot` : ''}`),
+    spell: () => (spell.mends ? `${{ heal: `Gives ${spell.everyone ? 'everyone' : 'a friend, or you,'} back ${mendDice(h, spell)} HP`, steady: 'Stops a friend from dying', raise: 'Brings a dead friend back with 1 HP' }[spell.mends]}${spell.level ? `, uses a level ${spell.level} slot` : ''}` : spell.summon ? 'Calls a spirit that attacks every turn.' : `${spell.dice} ${spell.type}${spell.rays > 1 ? `, ${spell.rays} times` : ''}${spell.area ? ', hits every monster' : ''}${spell.level ? `, uses a level ${spell.level} slot` : ''}`),
     defend: () => 'Attacks against you have disadvantage until your next turn.',
     escape: () => 'Fight the grip. You can attack instead, but with disadvantage.',
     potion: () => POTIONS[action.id].text,
     help: () => 'Stop a friend from dying, or tear them out of its grip.',
   }[action.type]();
-  const forFriend = ['help', 'potion'].includes(action.type);
+  const forFriend = ['help', 'potion'].includes(action.type) || Boolean(spell?.mends);
   const wanted = [forFriend ? friend : target, best.action.target];
   const weakest = [...action.targets].sort((a, b) => state.units[a].hp - state.units[b].hp)[0];
   const aimed = wanted.find(id => action.targets.includes(id)) ?? weakest;
   const def = MONSTERS[state.monster];
-  const extra = action.type === 'attack' ? effect(def, WEAPONS[action.id].type, true) : spell && !spell.summon ? effect(def, spell.type) : '';
+  const extra = action.type === 'attack' ? effect(def, WEAPONS[action.id].type, true) : spell && !spell.summon && !spell.mends ? effect(def, spell.type) : '';
   const slots = h.slots.map((n, i) => n > 0 && `${n} of level ${i + 1}`).filter(Boolean).join(', ');
   const bonusTarget = [bonusFor, best.bonus?.target].find(id => bonus?.targets.includes(id)) ?? bonus?.targets[0];
 
@@ -69,7 +70,8 @@ export function YourTurn({ fight, busy, error, send, target, onAim }) {
           <select value={key(action)} onChange={e => setChoice(e.target.value)}>
             <optgroup label="Attack">{group('attack').map(a => <option key={key(a)} value={key(a)}>{label(a)}</option>)}</optgroup>
             {group('spell').length > 0 && <optgroup label="Spells">{group('spell').map(a => <option key={key(a)} value={key(a)}>{label(a)}</option>)}</optgroup>}
-            <optgroup label="Other">{actions.filter(a => !['attack', 'spell'].includes(a.type)).map(a => <option key={key(a)} value={key(a)}>{label(a)}</option>)}</optgroup>
+            {actions.some(isHeal) && <optgroup label="Healing">{actions.filter(isHeal).map(a => <option key={key(a)} value={key(a)}>{label(a)}</option>)}</optgroup>}
+            <optgroup label="Other">{actions.filter(a => !['attack', 'spell'].includes(a.type) && !isHeal(a)).map(a => <option key={key(a)} value={key(a)}>{label(a)}</option>)}</optgroup>
           </select>
         </label>
         {action.targets.length > 1 && (

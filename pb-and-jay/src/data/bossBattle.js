@@ -90,7 +90,7 @@ export function breaksGuard(tool, boss) {
 /** An item as this boss's fight describes it: what the flask holds depends on what it must break. */
 export const itemInfo = (id, boss) => (id === 'flask' && boss.flask ? { ...ITEMS.flask, ...boss.flask } : ITEMS[id]);
 
-const CLASS_KITS = {
+export const CLASS_KITS = {
   barbarian: { weapons: ['greataxe', 'handaxe', 'spear', 'club'], saves: ['str', 'con'], power: 'rage' },
   fighter: { weapons: ['greatsword', 'longsword', 'longbow', 'mace'], saves: ['str', 'con'], power: 'secondWind' },
   paladin: { weapons: ['greatsword', 'longsword', 'spear', 'mace'], saves: ['wis', 'cha'], power: 'layOnHands' },
@@ -130,6 +130,24 @@ const SPIRITS = { small: '1d8', medium: '2d6', large: '3d6', huge: '4d6', mighty
  * damage and summons nothing. Everything is read from the entry's own text, so spells
  * written or edited in the wiki work too.
  */
+/**
+ * Spells that help instead of hurt. `mends` says how: 'heal', 'steady' (stops someone dying) or
+ * 'raise' (brings back the dead). `everyone` heals the whole party; `quick` was a bonus action.
+ */
+function mendingSpell(spell, base, text) {
+  const heal = /regains? (\d+)d(\d+) hit points( plus your spellcasting modifier)?/i.exec(text);
+  if (heal) {
+    if (+heal[1] < 1 || +heal[1] > 40 || +heal[2] < 2 || +heal[2] > 20) return null;
+    return { ...base, mends: 'heal', type: 'healing', dice: `${heal[1]}d${heal[2]}`, plusMod: Boolean(heal[3]), everyone: /\bup to \w+ creatures\b/i.test(text), quick: /bonus/i.test(spell.castingTime ?? '') };
+  }
+  if (!/^1 (bonus )?action/i.test(spell.castingTime ?? '')) return null; // no hour-long rituals mid-fight
+  if (/at 0 hit points[^.]*becomes? stable/i.test(text)) return { ...base, mends: 'steady', type: 'healing', dice: '0d4' };
+  if (/returns? to life with 1 hit point/i.test(text)) return { ...base, mends: 'raise', type: 'healing', dice: '0d4' };
+  return null;
+}
+/** What a healing spell rolls for this hero. */
+export const mendDice = (hero, spell) => `${spell.dice}${spell.plusMod ? `+${Math.max(0, hero.mods[hero.cast])}` : ''}`;
+
 export function toBattleSpell(spell) {
   const text = typeof spell.description === 'string' ? spell.description : '';
   if (!spell.name || !Number.isInteger(spell.level) || spell.level < 0 || spell.level > 9) return null;
@@ -141,7 +159,8 @@ export function toBattleSpell(spell) {
   if (/damage from your attacks/i.test(text)) return null; // a curse, not a strike
   const parts = [...text.matchAll(DAMAGE)].map(m => ({ n: +m[1], sides: +m[2], plus: +(m[3] ?? 0), type: m[4].toLowerCase(), end: m.index + m[0].length, at: m.index }));
   const first = parts[0];
-  if (!first || first.n < 1 || first.n > 40 || first.sides < 2 || first.sides > 20) return null;
+  if (!first) return mendingSpell(spell, base, text);
+  if ( first.n < 1 || first.n > 40 || first.sides < 2 || first.sides > 20) return null;
   const save = /(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) sav(?:e|ing)/i.exec(text);
   const attack = /spell attack/i.test(text);
   const auto = /unerring|(?:never|cannot|can't) miss/i.test(text);
@@ -166,7 +185,8 @@ const MARTIAL = ['barbarian', 'fighter', 'paladin', 'ranger', 'monk'];
  * What this character is allowed to choose from before the fight. `character.spellbook` is the
  * live spell list from the wiki; without one the built-in list is used.
  */
-export function availableLoadout(character) {
+/** `friends`: there is a party, so spells that only help somebody else are worth bringing. */
+export function availableLoadout(character, friends = false) {
   const cls = (character.class || '').toLowerCase();
   const kit = CLASS_KITS[cls] ?? CLASS_KITS.fighter;
   let spells = [];
@@ -176,9 +196,10 @@ export function availableLoadout(character) {
     const book = character.spellbook ?? SPELLS;
     spells = book.filter(s => known.includes(s.name)).map(toBattleSpell).filter(Boolean)
       .filter(s => s.level === 0 || slots.some((n, i) => n > 0 && i + 1 >= s.level));
-    if (!spells.some(s => s.level === 0)) {
+    if (!friends) spells = spells.filter(s => !s.mends || s.mends === 'heal');
+    if (!spells.some(s => s.level === 0 && !s.mends)) {
       // Nobody with magic goes in without a cantrip: borrow their class's best one from the book.
-      const [borrowed] = book.filter(s => s.level === 0 && s.classes?.some(c => c.toLowerCase() === cls)).map(toBattleSpell).filter(Boolean)
+      const [borrowed] = book.filter(s => s.level === 0 && s.classes?.some(c => c.toLowerCase() === cls)).map(toBattleSpell).filter(s => s && !s.mends)
         .sort((a, b) => Boolean(a.save) - Boolean(b.save) || averageDice(b.dice) - averageDice(a.dice));
       if (borrowed) spells = [borrowed, ...spells];
     }
@@ -295,7 +316,7 @@ export function baselineDamage(character) {
   const best = Math.max(...weapons.map(id => {
     const w = WEAPONS[id];
     return hit * (hero.attacks * (averageDice(w.dice) + weaponMod(hero, w) + mark + (hero.power === 'rage' ? 1.5 : 0)) + sneak);
-  }), ...spells.map(s => {
+  }), ...spells.filter(s => !s.mends).map(s => {
     const share = s.level === 0 ? 1 : Math.min(1, hero.slots.reduce((a, n, i) => a + (i + 1 >= s.level ? n : 0), 0) / 6);
     return share * hit * ((s.rays ?? 1) * (averageDice(cantripDice(s, hero.level)) + mark));
   }));
@@ -498,6 +519,7 @@ function castSpell(s, spell, rng) {
     say(s, 'buff', `${spell.name}: the seam tears and a ${spell.summon} spirit climbs through.`);
     return;
   }
+  if (spell.mends) { heal(s, mendDice(hero, spell), `You cast ${spell.name}`, rng); return; }
   const mod = hero.mods[hero.cast];
   const dice = cantripDice(spell, hero.level);
   const mark = crit => (hero.marked ? rollDice('1d6', rng, { crit }) : 0);
